@@ -11,9 +11,12 @@ if (!$d || $d->format('Y-m-d') !== $date || $date < date('Y-m-d')) {
     $date = date('Y-m-d');
 }
 
-$results  = [];
-$searched = $from !== '' || $to !== '';
-if ($searched) {
+$results      = [];
+$searched     = $from !== '' || $to !== '';
+$dateExplicit = isset($_GET['date']) && trim((string) $_GET['date']) !== '';
+$hasQuery     = $searched || $dateExplicit;
+
+if ($hasQuery) {
     $candidates = db_all(
         "SELECT s.id, s.travel_date, s.departure_time, s.arrival_time, s.fare, s.bus_id, s.route_id,
                 b.bus_name, b.bus_type, b.amenities, r.source, r.destination, r.estimated_duration_min,
@@ -54,12 +57,15 @@ if ($searched) {
                 continue;
             }
             $iTo = $last;
-        } else {
+        } elseif ($to !== '') {
             $iTo = place_index($points, $to);
             if ($iTo <= 0) {
                 continue;
             }
             $iFrom = 0;
+        } else {
+            $iFrom = 0;
+            $iTo   = $last;
         }
 
         // Minutes from the route start to the passenger's boarding point.
@@ -82,7 +88,7 @@ if ($searched) {
     }
 }
 
-$pageTitle = 'Search buses';
+$pageTitle = 'Search Vehicles';
 $passengerShell = true;
 require __DIR__ . '/includes/header.php';
 ?>
@@ -90,13 +96,18 @@ require __DIR__ . '/includes/header.php';
     <?php require __DIR__ . '/includes/search_form.php'; ?>
 </section>
 
-<?php if ($searched): ?>
+<?php if ($hasQuery): ?>
     <div class="page-head">
         <h1 style="font-size:1.25rem">
-            <?= $from !== '' ? e($from) : 'Any origin' ?> → <?= $to !== '' ? e($to) : 'Any destination' ?>
-            <span class="ne">· <?= e(fmt_date($date)) ?></span>
+            <?php if ($searched): ?>
+                <?= $from !== '' ? e($from) : 'Any origin' ?> → <?= $to !== '' ? e($to) : 'Any destination' ?>
+                <span class="ne">· <?= e(fmt_date($date)) ?></span>
+            <?php else: ?>
+                Available Vehicles (<?= count($results) ?>)
+                <span class="ne">· <?= e(fmt_date($date)) ?></span>
+            <?php endif; ?>
         </h1>
-        <div class="row">
+        <div class="row" style="gap:8px;flex-wrap:wrap">
             <a class="btn btn-sm" href="<?= e(url('search.php?from=' . urlencode($from) . '&to=' . urlencode($to) . '&date=' . date('Y-m-d', strtotime($date . ' -1 day')))) ?>" <?= $date <= date('Y-m-d') ? 'aria-disabled="true" style="pointer-events:none;opacity:.4"' : '' ?>>← Previous day</a>
             <a class="btn btn-sm" href="<?= e(url('search.php?from=' . urlencode($from) . '&to=' . urlencode($to) . '&date=' . date('Y-m-d', strtotime($date . ' +1 day')))) ?>">Next day →</a>
         </div>
@@ -104,8 +115,8 @@ require __DIR__ . '/includes/header.php';
 
     <?php if (!$results): ?>
         <div class="card empty">
-            <div class="icon">🚏</div>
-            <p><strong>No buses found for this route and date.</strong></p>
+            <div class="icon"><i class="fa-solid fa-bus" style="color:var(--brand)"></i></div>
+            <p><strong>No vehicles found for this route and date.</strong></p>
             <p>Try another date, or check the spelling of the place names. Intermediate stops are searchable too.</p>
         </div>
     <?php endif; ?>
@@ -114,7 +125,10 @@ require __DIR__ . '/includes/header.php';
         <article class="card bus-card">
             <div>
                 <strong><?= e($r['organization_name']) ?></strong>
-                <div class="muted"><?= e($r['bus_name']) ?> · <span class="tag"><?= e($r['bus_type']) ?></span></div>
+                <div class="muted" style="margin-top:3px">
+                    <?= e($r['bus_name']) ?>
+                    <span class="tag" style="margin-left:6px;background:#eef7f2;color:#0f5c42;font-weight:700">Type: <?= e($r['bus_type']) ?></span>
+                </div>
                 <?php if ($r['via']): ?><div class="stops">Via <?= e(implode(' · ', $r['via'])) ?></div><?php endif; ?>
             </div>
             <div>
@@ -125,7 +139,7 @@ require __DIR__ . '/includes/header.php';
                 </div>
                 <div class="stops">
                     Boards at <strong><?= e($r['board_place']) ?></strong> → <strong><?= e($r['drop_place']) ?></strong>
-                    <?php if (mb_strtolower($r['board_place']) !== mb_strtolower($r['source'])): ?>(bus starts <?= e($r['source']) ?> at <?= e(fmt_time($r['departure_time'])) ?>)<?php endif; ?>
+                    <?php if (mb_strtolower($r['board_place']) !== mb_strtolower($r['source'])): ?>(starts <?= e($r['source']) ?> at <?= e(fmt_time($r['departure_time'])) ?>)<?php endif; ?>
                 </div>
             </div>
             <div class="cta">
@@ -142,9 +156,63 @@ require __DIR__ . '/includes/header.php';
         </article>
     <?php endforeach; ?>
     <?php if ($results): ?>
-        <p class="muted" style="font-size:.85rem">Fares are set by each operator for the full route. Seat availability is checked again when you submit a request.</p>
+        <p class="muted" style="font-size:.85rem">Fares are set by each operator for the route. Seat availability is checked again when you submit a request.</p>
     <?php endif; ?>
 <?php else: ?>
-    <div class="card empty"><div class="icon">🗺️</div><p>Enter where you are travelling from and to.</p></div>
+    <?php
+    $sampleRoutes = db_all(
+        "SELECT r.id, r.source, r.destination, r.estimated_duration_min, o.organization_name,
+                (SELECT MIN(s.fare) FROM schedules s JOIN buses b ON b.id = s.bus_id
+                 WHERE s.route_id = r.id AND s.status = 'scheduled' AND s.travel_date >= CURDATE() AND b.active = 1) AS min_fare,
+                (SELECT MIN(s.travel_date) FROM schedules s JOIN buses b ON b.id = s.bus_id
+                 WHERE s.route_id = r.id AND s.status = 'scheduled' AND s.travel_date >= CURDATE() AND b.active = 1) AS next_date,
+                (SELECT COUNT(*) FROM schedules s JOIN buses b ON b.id = s.bus_id
+                 WHERE s.route_id = r.id AND s.status = 'scheduled' AND s.travel_date >= CURDATE() AND b.active = 1) AS upcoming_count,
+                (SELECT GROUP_CONCAT(DISTINCT b.bus_type ORDER BY b.bus_type SEPARATOR ', ') FROM schedules s JOIN buses b ON b.id = s.bus_id
+                 WHERE s.route_id = r.id AND b.active = 1) AS vehicle_types
+         FROM routes r
+         JOIN operators o ON o.id = r.operator_id
+         WHERE r.active = 1 AND o.verification_status = 'approved'
+         ORDER BY upcoming_count DESC, r.id DESC
+         LIMIT 4"
+    );
+    ?>
+    <?php if ($sampleRoutes): ?>
+        <section style="margin-top:20px">
+            <div class="row between" style="margin-bottom:12px;align-items:center">
+                <h2 style="margin:0;font-size:1.1rem"><i class="fa-solid fa-route" style="color:var(--brand);margin-right:6px"></i> Popular Approved Routes</h2>
+                <a href="<?= e(url('routes.php')) ?>" style="font-size:.86rem;color:var(--brand);text-decoration:none;font-weight:600">Explore all routes →</a>
+            </div>
+            <div class="grid grid-2" style="gap:16px">
+                <?php foreach ($sampleRoutes as $sr):
+                    $srDate = $sr['next_date'] ?: date('Y-m-d');
+                    $srUrl  = url('search.php?from=' . urlencode($sr['source']) . '&to=' . urlencode($sr['destination']) . '&date=' . urlencode($srDate));
+                ?>
+                    <article class="card" style="margin:0;padding:18px 20px;border-radius:16px;display:flex;flex-direction:column;gap:10px">
+                        <div class="row between" style="align-items:center;gap:8px">
+                            <span class="tag" style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0"><i class="fa-solid fa-bus"></i> <?= e($sr['organization_name']) ?></span>
+                            <small class="muted"><i class="fa-regular fa-clock"></i> ~<?= e(fmt_duration((int) $sr['estimated_duration_min'])) ?></small>
+                        </div>
+                        <div style="font-size:1.05rem;font-weight:700;color:#0f172a">
+                            <?= e($sr['source']) ?> <span style="color:var(--brand);margin:0 4px">→</span> <?= e($sr['destination']) ?>
+                        </div>
+                        <?php if (!empty($sr['vehicle_types'])): ?>
+                            <div><span class="tag" style="background:#eef7f2;color:#0f5c42;font-weight:700;font-size:.75rem">Type: <?= e($sr['vehicle_types']) ?></span></div>
+                        <?php endif; ?>
+                        <div class="row between" style="margin-top:auto;padding-top:10px;border-top:1px solid var(--line);align-items:center">
+                            <div>
+                                <?php if ($sr['min_fare'] !== null): ?>
+                                    <small class="muted">From</small> <strong style="color:var(--brand-dark)"><?= e(npr($sr['min_fare'])) ?></strong>
+                                <?php else: ?>
+                                    <small class="muted">Scheduled route</small>
+                                <?php endif; ?>
+                            </div>
+                            <a class="btn btn-sm btn-solid-pill" href="<?= e($srUrl) ?>" style="text-decoration:none">Search Vehicles →</a>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        </section>
+    <?php endif; ?>
 <?php endif; ?>
 <?php require __DIR__ . '/includes/footer.php'; ?>

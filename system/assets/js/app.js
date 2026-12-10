@@ -59,8 +59,18 @@
         try { points = JSON.parse(seatForm.getAttribute('data-points') || '[]'); } catch (e) {}
 
         var max = parseInt(seatForm.getAttribute('data-max'), 10) || 6;
+        var promos = [];
+        var usedPromos = [];
+        try { promos = JSON.parse(seatForm.getAttribute('data-promos') || '[]'); } catch (e) {}
+        try { usedPromos = JSON.parse(seatForm.getAttribute('data-used-promos') || '[]'); } catch (e) {}
+
         var boxes = seatForm.querySelectorAll('input[name="seat_ids[]"]');
         var outSeats = seatForm.querySelector('[data-selected-seats]');
+        var outSubtotalRow = seatForm.querySelector('[data-subtotal-row]');
+        var outSubtotal = seatForm.querySelector('[data-subtotal]');
+        var outDiscountRow = seatForm.querySelector('[data-discount-row]');
+        var outDiscount = seatForm.querySelector('[data-discount]');
+        var outDiscountTag = seatForm.querySelector('[data-discount-tag]');
         var outTotal = seatForm.querySelector('[data-total]');
         var outPerSeat = seatForm.querySelector('[data-per-seat]');
         var outHeaderFare = document.querySelector('[data-seat-fare]');
@@ -68,7 +78,43 @@
         var defaultHint = outHint ? outHint.textContent : '';
         var selBoard = document.getElementById('boarding_point');
         var selDrop = document.getElementById('dropping_point');
+        var timelineList = document.querySelector('[data-route-timeline]');
         var submit = seatForm.querySelector('[data-submit]');
+
+        function syncTimeline() {
+            if (!timelineList || !selBoard || !selDrop) return;
+            var bVal = selBoard.value;
+            var dVal = selDrop.value;
+            var iB = points.indexOf(bVal);
+            var iD = points.indexOf(dVal);
+            timelineList.querySelectorAll('li[data-stop-name]').forEach(function (li) {
+                var nm = li.getAttribute('data-stop-name') || '';
+                var idx = points.indexOf(nm);
+                li.classList.remove('tl-board', 'tl-drop', 'tl-active', 'tl-outside');
+                var slot = li.querySelector('.tl-badge-slot');
+                if (slot) slot.innerHTML = '';
+
+                if (idx === iB && iB >= 0) {
+                    li.classList.add('tl-board');
+                    if (slot) slot.innerHTML = '<span class="tl-pill tl-pill-board">Boarding</span>';
+                } else if (idx === iD && iD >= 0) {
+                    li.classList.add('tl-drop');
+                    if (slot) slot.innerHTML = '<span class="tl-pill tl-pill-drop">Drop-off</span>';
+                } else if (iB >= 0 && iD > iB && idx > iB && idx < iD) {
+                    li.classList.add('tl-active');
+                } else if (iB >= 0 && iD > iB) {
+                    li.classList.add('tl-outside');
+                }
+            });
+        }
+
+        var promoInput = document.getElementById('promo_code_input');
+        var promoHidden = document.getElementById('promo_code_hidden');
+        var promoApplyBtn = document.getElementById('promo_apply_btn');
+        var promoRemoveBtn = document.getElementById('promo_remove_btn');
+        var promoMsg = document.getElementById('promo_msg');
+        var promoChips = seatForm.querySelectorAll('[data-promo-chip]');
+        var appliedCode = '';
 
         function computeSegmentFare() {
             if (!selBoard || !selDrop || points.length < 2) { return { fare: fullFare, valid: true }; }
@@ -83,6 +129,47 @@
             return { fare: Math.min(fullFare, Math.max(50, calc)), valid: true };
         }
 
+        function evalPromo(code, subtotal) {
+            var c = (code || '').trim().toUpperCase();
+            if (!c) return { ok: true, code: '', title: '', discount: 0, finalTotal: subtotal, msg: '' };
+            var found = null;
+            for (var i = 0; i < promos.length; i++) {
+                if ((promos[i].code || '').toUpperCase() === c) { found = promos[i]; break; }
+            }
+            if (!found) {
+                return { ok: false, code: '', title: '', discount: 0, finalTotal: subtotal, msg: 'Invalid or expired promo code "' + c + '".' };
+            }
+            if (usedPromos.indexOf(found.code.toUpperCase()) !== -1) {
+                return { ok: false, code: '', title: found.title, discount: 0, finalTotal: subtotal, msg: 'You have already used promo code "' + found.code + '". Each promo code can only be used once per passenger.' };
+            }
+            if (subtotal <= 0) {
+                return { ok: false, code: '', title: found.title, discount: 0, finalTotal: 0, msg: 'Select at least 1 seat first to apply ' + found.code + '.' };
+            }
+            var minFare = parseFloat(found.min_fare) || 0;
+            if (subtotal < minFare) {
+                var need = Math.ceil(minFare - subtotal);
+                return { ok: false, code: '', title: found.title, discount: 0, finalTotal: subtotal, msg: found.code + ' requires min Rs. ' + minFare.toLocaleString('en-IN') + ' (add Rs. ' + need.toLocaleString('en-IN') + ' more).' };
+            }
+            var disc = 0;
+            if (found.discount_type === 'percent') {
+                disc = Math.round(subtotal * (parseFloat(found.discount_value) / 100));
+                var maxD = parseFloat(found.max_discount) || 0;
+                if (maxD > 0) disc = Math.min(disc, maxD);
+            } else {
+                disc = Math.round(parseFloat(found.discount_value) || 0);
+            }
+            disc = Math.min(disc, Math.max(0, subtotal - 10));
+            var finalT = Math.max(10, subtotal - disc);
+            return {
+                ok: true,
+                code: found.code,
+                title: found.title,
+                discount: disc,
+                finalTotal: finalT,
+                msg: found.code + ' applied (' + found.title + ') — You save Rs. ' + disc.toLocaleString('en-IN') + '!'
+            };
+        }
+
         var update = function (changed) {
             var chosen = [];
             boxes.forEach(function (b) { if (b.checked) { chosen.push(b.getAttribute('data-label')); } });
@@ -93,11 +180,43 @@
             }
             var seg = computeSegmentFare();
             fare = seg.fare;
+            var subtotal = chosen.length * fare;
             var formattedSeat = 'Rs. ' + fare.toLocaleString('en-IN');
             if (outPerSeat) { outPerSeat.textContent = formattedSeat; }
             if (outHeaderFare) { outHeaderFare.textContent = formattedSeat; }
             outSeats.textContent = chosen.length ? chosen.join(', ') : 'None selected';
-            outTotal.textContent = 'Rs. ' + (chosen.length * fare).toLocaleString('en-IN');
+
+            var pr = evalPromo(appliedCode, subtotal);
+            if (appliedCode) {
+                if (promoMsg) {
+                    promoMsg.textContent = pr.msg;
+                    promoMsg.style.color = pr.ok ? '#15803d' : '#b91c1c';
+                    promoMsg.style.display = 'block';
+                }
+                if (promoHidden) { promoHidden.value = pr.ok ? pr.code : ''; }
+                if (promoRemoveBtn) { promoRemoveBtn.style.display = 'inline-flex'; }
+            } else {
+                if (promoMsg) { promoMsg.textContent = ''; promoMsg.style.display = 'none'; }
+                if (promoHidden) { promoHidden.value = ''; }
+                if (promoRemoveBtn) { promoRemoveBtn.style.display = 'none'; }
+            }
+
+            if (outSubtotalRow && outSubtotal) {
+                outSubtotalRow.style.display = (pr.ok && pr.discount > 0) ? '' : 'none';
+                outSubtotal.textContent = 'Rs. ' + subtotal.toLocaleString('en-IN');
+            }
+            if (outDiscountRow && outDiscount) {
+                outDiscountRow.style.display = (pr.ok && pr.discount > 0) ? '' : 'none';
+                outDiscount.textContent = '- Rs. ' + pr.discount.toLocaleString('en-IN');
+                if (outDiscountTag) { outDiscountTag.textContent = pr.code; }
+            }
+            outTotal.textContent = 'Rs. ' + (pr.ok ? pr.finalTotal : subtotal).toLocaleString('en-IN');
+
+            promoChips.forEach(function (ch) {
+                var c = (ch.getAttribute('data-promo-chip') || '').toUpperCase();
+                ch.classList.toggle('is-active', !!appliedCode && appliedCode === c && pr.ok);
+            });
+
             if (outHint) {
                 if (!seg.valid) {
                     outHint.textContent = 'Dropping point must be after the boarding point.';
@@ -108,7 +227,40 @@
                 }
             }
             if (submit) { submit.disabled = chosen.length === 0 || !seg.valid; }
+            syncTimeline();
         };
+
+        if (promoApplyBtn && promoInput) {
+            promoApplyBtn.addEventListener('click', function () {
+                appliedCode = promoInput.value.trim().toUpperCase();
+                promoInput.value = appliedCode;
+                update(null);
+            });
+            promoInput.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter') {
+                    ev.preventDefault();
+                    appliedCode = promoInput.value.trim().toUpperCase();
+                    promoInput.value = appliedCode;
+                    update(null);
+                }
+            });
+        }
+        if (promoRemoveBtn) {
+            promoRemoveBtn.addEventListener('click', function () {
+                appliedCode = '';
+                if (promoInput) promoInput.value = '';
+                update(null);
+            });
+        }
+        promoChips.forEach(function (ch) {
+            ch.addEventListener('click', function () {
+                var c = (ch.getAttribute('data-promo-chip') || '').toUpperCase();
+                appliedCode = c;
+                if (promoInput) promoInput.value = c;
+                update(null);
+            });
+        });
+
         boxes.forEach(function (b) { b.addEventListener('change', function () { update(b); }); });
         if (selBoard) { selBoard.addEventListener('change', function () { update(null); }); }
         if (selDrop) { selDrop.addEventListener('change', function () { update(null); }); }
@@ -238,34 +390,193 @@
         });
     });
 
-    // Interactive Rental Service Modal + Live Cost Estimator + AJAX Submit
+    // Interactive Rental Service Modal + Live Cost Estimator + Promo Code + AJAX Submit
     var rentalModal = document.getElementById('rentalModal');
     if (rentalModal) {
         var rVehicle = document.getElementById('r_vehicle');
         var rDays = document.getElementById('r_days');
+        var rHours = document.getElementById('r_hours');
         var rEst = document.getElementById('r_estimate');
+        var rDiscLine = document.getElementById('r_discount_line');
+        var rPromoInp = document.getElementById('r_promo_input');
+        var rPromoHid = document.getElementById('r_promo_hidden');
+        var rPromoApply = document.getElementById('r_promo_apply');
+        var rPromoRemove = document.getElementById('r_promo_remove');
+        var rPromoMsg = document.getElementById('r_promo_msg');
+        var rFormEl = rentalModal.querySelector('[data-rental-form]');
+        var rentalPromos = [];
+        var rentalUsedPromos = [];
+        try { rentalPromos = JSON.parse((rFormEl && rFormEl.getAttribute('data-rental-promos')) || '[]'); } catch (e) {}
+        try { rentalUsedPromos = JSON.parse((rFormEl && rFormEl.getAttribute('data-used-promos')) || '[]'); } catch (e) {}
+
         var activeRate = 0;
+        var activeRateHr = 0;
+        var activeSelfRate = 0;
+        var activeSelfRateHr = 0;
+        var activeOpId = 0;
+        var appliedRentalPromo = '';
+        var radDriverEl = document.getElementById('r_opt_driver');
+        var radSelfEl = document.getElementById('r_opt_self');
+        var driverPriceTag = document.getElementById('r_driver_price_tag');
+        var selfPriceTag = document.getElementById('r_self_price_tag');
+
+        function evalRentalPromo(code, subtotal) {
+            var c = (code || '').trim().toUpperCase();
+            if (!c) return { ok: true, code: '', discount: 0, finalTotal: subtotal, msg: '' };
+            var found = null;
+            for (var i = 0; i < rentalPromos.length; i++) {
+                if ((rentalPromos[i].code || '').toUpperCase() === c) { found = rentalPromos[i]; break; }
+            }
+            if (!found) {
+                return { ok: false, code: '', discount: 0, finalTotal: subtotal, msg: 'Invalid or expired promo code "' + c + '".' };
+            }
+            if (found.operator_id && activeOpId && parseInt(found.operator_id, 10) !== activeOpId) {
+                return { ok: false, code: '', discount: 0, finalTotal: subtotal, msg: found.code + ' is not valid for this Yatayat operator.' };
+            }
+            if (rentalUsedPromos.indexOf(found.code.toUpperCase()) !== -1) {
+                return { ok: false, code: '', discount: 0, finalTotal: subtotal, msg: 'You have already used promo code "' + found.code + '". Each promo code can only be used once per passenger.' };
+            }
+            var minFare = parseFloat(found.min_fare) || 0;
+            if (subtotal < minFare) {
+                return { ok: false, code: '', discount: 0, finalTotal: subtotal, msg: found.code + ' requires min NPR ' + minFare.toLocaleString('en-IN') + '.' };
+            }
+            var disc = 0;
+            if (found.discount_type === 'percent') {
+                disc = Math.round(subtotal * (parseFloat(found.discount_value) / 100));
+                var maxD = parseFloat(found.max_discount) || 0;
+                if (maxD > 0) disc = Math.min(disc, maxD);
+            } else {
+                disc = Math.round(parseFloat(found.discount_value) || 0);
+            }
+            disc = Math.min(disc, Math.max(0, subtotal - 10));
+            return {
+                ok: true,
+                code: found.code,
+                discount: disc,
+                finalTotal: Math.max(10, subtotal - disc),
+                msg: found.code + ' applied — You save NPR ' + disc.toLocaleString('en-IN') + '!'
+            };
+        }
 
         function updateRentalEstimate() {
-            var d = Math.max(1, parseInt(rDays.value, 10) || 1);
-            rEst.textContent = 'NPR ' + (d * activeRate).toLocaleString('en-IN');
+            var d = Math.max(0, parseInt(rDays ? rDays.value : '0', 10) || 0);
+            var h = Math.max(0, parseInt(rHours ? rHours.value : '0', 10) || 0);
+            var isSelf = !!(radSelfEl && radSelfEl.checked);
+            var dayRate = isSelf ? (activeSelfRate || Math.round(activeRate * 0.8)) : activeRate;
+            var hrRate = isSelf ? (activeSelfRateHr || Math.round(dayRate / 8)) : (activeRateHr || Math.round(activeRate / 8));
+            var subtotal = d * dayRate + h * hrRate;
+            var pr = evalRentalPromo(appliedRentalPromo, subtotal);
+
+            if (appliedRentalPromo) {
+                if (rPromoMsg) {
+                    rPromoMsg.textContent = pr.msg;
+                    rPromoMsg.style.color = pr.ok ? '#15803d' : '#b91c1c';
+                    rPromoMsg.style.display = 'block';
+                }
+                if (rPromoHid) rPromoHid.value = pr.ok ? pr.code : '';
+                if (rPromoRemove) rPromoRemove.style.display = 'inline-flex';
+            } else {
+                if (rPromoMsg) { rPromoMsg.textContent = ''; rPromoMsg.style.display = 'none'; }
+                if (rPromoHid) rPromoHid.value = '';
+                if (rPromoRemove) rPromoRemove.style.display = 'none';
+            }
+
+            if (rDiscLine) {
+                if (pr.ok && pr.discount > 0) {
+                    rDiscLine.textContent = 'Subtotal NPR ' + subtotal.toLocaleString('en-IN') + ' · Promo ' + pr.code + ' (-NPR ' + pr.discount.toLocaleString('en-IN') + ')';
+                    rDiscLine.style.display = 'block';
+                } else {
+                    rDiscLine.style.display = 'none';
+                }
+            }
+            if (rEst) {
+                rEst.textContent = 'NPR ' + (pr.ok ? pr.finalTotal : subtotal).toLocaleString('en-IN');
+            }
         }
         function closeRentalModal() {
             rentalModal.hidden = true;
             document.body.style.overflow = '';
         }
 
+        if (rPromoApply && rPromoInp) {
+            rPromoApply.addEventListener('click', function () {
+                appliedRentalPromo = rPromoInp.value.trim().toUpperCase();
+                rPromoInp.value = appliedRentalPromo;
+                updateRentalEstimate();
+            });
+            rPromoInp.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter') {
+                    ev.preventDefault();
+                    appliedRentalPromo = rPromoInp.value.trim().toUpperCase();
+                    rPromoInp.value = appliedRentalPromo;
+                    updateRentalEstimate();
+                }
+            });
+        }
+        if (rPromoRemove) {
+            rPromoRemove.addEventListener('click', function () {
+                appliedRentalPromo = '';
+                if (rPromoInp) rPromoInp.value = '';
+                updateRentalEstimate();
+            });
+        }
+
         document.querySelectorAll('[data-open-rental]').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 rVehicle.value = btn.getAttribute('data-vehicle') || '';
+                activeOpId = parseInt(btn.getAttribute('data-operator-id') || '0', 10) || 0;
+                appliedRentalPromo = '';
+                if (rPromoInp) rPromoInp.value = '';
+                if (rPromoHid) rPromoHid.value = '';
+                var rIdEl = document.getElementById('r_rental_id');
+                if (rIdEl) { rIdEl.value = btn.getAttribute('data-rental-id') || '0'; }
+                var opNote = document.getElementById('r_op_note');
+                var opName = btn.getAttribute('data-operator-name') || '';
+                if (opNote) {
+                    if (opName) {
+                        opNote.innerHTML = '<i class="fa-solid fa-bus"></i> Request will be sent directly to <strong>' + opName.replace(/</g, '&lt;') + '</strong>.';
+                        opNote.style.display = 'block';
+                    } else {
+                        opNote.style.display = 'none';
+                    }
+                }
+                var dOpt = btn.getAttribute('data-drive-opt') || 'with_driver';
+                var radDriver = document.getElementById('r_opt_driver');
+                var radSelf   = document.getElementById('r_opt_self');
+                var lblDriver = document.getElementById('r_opt_driver_lbl');
+                var lblSelf   = document.getElementById('r_opt_self_lbl');
+                if (radDriver && radSelf) {
+                    radDriver.disabled = false;
+                    radSelf.disabled = false;
+                    if (lblDriver) lblDriver.style.opacity = '1';
+                    if (lblSelf) lblSelf.style.opacity = '1';
+                    if (dOpt === 'self_drive') {
+                        radSelf.checked = true;
+                    } else {
+                        radDriver.checked = true;
+                    }
+                }
                 activeRate = parseInt(btn.getAttribute('data-rate'), 10) || 0;
-                rDays.value = 1;
+                activeRateHr = parseInt(btn.getAttribute('data-rate-hr'), 10) || Math.round(activeRate / 8);
+                activeSelfRate = parseInt(btn.getAttribute('data-self-rate'), 10) || Math.max(500, Math.round((activeRate * 0.8) / 50) * 50);
+                activeSelfRateHr = parseInt(btn.getAttribute('data-self-rate-hr'), 10) || Math.round(activeSelfRate / 8);
+                if (driverPriceTag) {
+                    driverPriceTag.textContent = 'NPR ' + activeRate.toLocaleString('en-IN') + '/day · ' + activeRateHr.toLocaleString('en-IN') + '/hr';
+                }
+                if (selfPriceTag) {
+                    selfPriceTag.textContent = 'NPR ' + activeSelfRate.toLocaleString('en-IN') + '/day · ' + activeSelfRateHr.toLocaleString('en-IN') + '/hr';
+                }
+                if (rDays) rDays.value = 1;
+                if (rHours) rHours.value = 0;
                 updateRentalEstimate();
                 rentalModal.hidden = false;
                 document.body.style.overflow = 'hidden';
             });
         });
         if (rDays) { rDays.addEventListener('input', updateRentalEstimate); }
+        if (rHours) { rHours.addEventListener('input', updateRentalEstimate); }
+        if (radDriverEl) { radDriverEl.addEventListener('change', updateRentalEstimate); }
+        if (radSelfEl) { radSelfEl.addEventListener('change', updateRentalEstimate); }
         rentalModal.querySelectorAll('[data-close-modal]').forEach(function (el) {
             el.addEventListener('click', closeRentalModal);
         });
@@ -289,6 +600,10 @@
                     return res.json().then(function (data) { return { ok: res.ok && data.ok, data: data }; });
                 }).then(function (r) {
                     if (r.ok) {
+                        if (r.data && r.data.redirect_url) {
+                            window.location.href = r.data.redirect_url;
+                            return;
+                        }
                         rForm.reset();
                         closeRentalModal();
                         showToast('ok', 'Rental Request Sent!', r.data.message || 'Our team will contact you soon.');

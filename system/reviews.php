@@ -22,17 +22,18 @@ if (is_post()) {
     $comment   = mb_substr(input('comment'), 0, 1500);
 
     $bk = db_one(
-        "SELECT bk.id, bk.booking_reference, bk.status, bu.operator_id, o.organization_name
+        "SELECT bk.id, bk.booking_reference, bk.status, t.status AS ticket_status, bu.operator_id, o.organization_name
          FROM bookings bk
+         LEFT JOIN tickets t ON t.booking_id = bk.id
          JOIN schedules s ON s.id = bk.schedule_id
          JOIN buses bu    ON bu.id = s.bus_id
          JOIN operators o ON o.id = bu.operator_id
-         WHERE bk.id = ? AND bk.passenger_id = ? AND bk.status IN ('completed','approved')",
+         WHERE bk.id = ? AND bk.passenger_id = ? AND (t.status = 'boarded' OR t.boarded_at IS NOT NULL OR bk.status = 'completed')",
         [$bookingId, $uid]
     );
 
     if (!$bk) {
-        flash('error', 'Only verified approved or completed bookings can be reviewed.');
+        flash('error', 'You can only review a Yatayat after boarding their bus or completing your trip.');
     } elseif ($rating < 1 || $rating > 5) {
         flash('error', 'Please select a star rating from 1 to 5.');
     } elseif (db_val('SELECT 1 FROM reviews WHERE booking_id = ?', [$bookingId])) {
@@ -47,17 +48,21 @@ if (is_post()) {
     redirect('reviews.php');
 }
 
-// Eligible bookings not yet reviewed
+// Only trips where the passenger actually boarded the bus (ticket used) or completed the journey
 $eligible = db_all(
-    "SELECT bk.id, bk.booking_reference, bk.status, s.travel_date, r.source, r.destination, o.organization_name
+    "SELECT bk.id, bk.booking_reference, bk.status, t.status AS ticket_status, t.boarded_at,
+            s.travel_date, r.source, r.destination, o.organization_name
      FROM bookings bk
+     LEFT JOIN tickets t ON t.booking_id = bk.id
      JOIN schedules s ON s.id = bk.schedule_id
      JOIN routes r    ON r.id = s.route_id
      JOIN buses bu    ON bu.id = s.bus_id
      JOIN operators o ON o.id = bu.operator_id
      LEFT JOIN reviews rv ON rv.booking_id = bk.id
-     WHERE bk.passenger_id = ? AND bk.status IN ('completed','approved') AND rv.id IS NULL
-     ORDER BY s.travel_date DESC",
+     WHERE bk.passenger_id = ?
+       AND (t.status = 'boarded' OR t.boarded_at IS NOT NULL OR bk.status = 'completed')
+       AND rv.id IS NULL
+     ORDER BY COALESCE(t.boarded_at, bk.created_at) DESC",
     [$uid]
 );
 
@@ -103,18 +108,21 @@ require __DIR__ . '/includes/header.php';
 <div class="grid grid-side">
     <div class="stack">
         <section class="card">
-            <h2>Trips Ready to Review (<?= count($eligible) ?>)</h2>
+            <h2>Boarded Yatayats Ready to Review (<?= count($eligible) ?>)</h2>
             <?php if (!$eligible): ?>
-                <p class="muted">You have no unreviewed approved or completed trips right now.</p>
+                <div class="empty" style="padding:20px 8px">
+                    <i class="fa-solid fa-bus" style="font-size:1.6rem;color:var(--brand);margin-bottom:6px"></i>
+                    <p style="margin:0">You can only review a Yatayat after boarding their bus (QR ticket verified by the conductor) or completing your trip.</p>
+                </div>
             <?php else: ?>
                 <?php foreach ($eligible as $eItem): ?>
                     <article class="summary-box" style="margin-bottom:14px">
                         <div class="row between" style="margin-bottom:8px">
                             <div>
-                                <strong><?= e($eItem['source']) ?> → <?= e($eItem['destination']) ?></strong>
-                                <div class="muted" style="font-size:.84rem"><?= e($eItem['organization_name']) ?> · <?= e(fmt_date($eItem['travel_date'])) ?> · <span class="ref" style="font-size:.82rem"><?= e($eItem['booking_reference']) ?></span></div>
+                                <strong><?= e($eItem['organization_name']) ?></strong> · <?= e($eItem['source']) ?> → <?= e($eItem['destination']) ?>
+                                <div class="muted" style="font-size:.84rem"><?= e(fmt_date($eItem['travel_date'])) ?> · <span class="ref" style="font-size:.82rem"><?= e($eItem['booking_reference']) ?></span></div>
                             </div>
-                            <?= status_badge($eItem['status']) ?>
+                            <?= status_badge($eItem['ticket_status'] === 'boarded' ? 'boarded' : $eItem['status']) ?>
                         </div>
                         <form method="post">
                             <?= csrf_field() ?>

@@ -176,7 +176,7 @@ require __DIR__ . '/includes/header.php';
         </div>
 
         <div class="auth-horiz-foot">
-            <small class="muted"><?= $type === 'operator' ? 'SuperAdmin will review your organisation before buses appear publicly.' : 'Instant access to search buses, pick seats &amp; get QR tickets.' ?></small>
+            <small class="muted"><?= $type === 'operator' ? 'SuperAdmin will review your organisation before vehicles appear publicly.' : 'Instant access to search vehicles, pick seats &amp; get QR tickets.' ?></small>
             <button class="btn btn-primary auth-submit" type="submit"><?= $type === 'operator' ? 'Submit Application' : 'Create Account' ?></button>
         </div>
     </form>

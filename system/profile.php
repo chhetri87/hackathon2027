@@ -6,10 +6,19 @@ $user = require_login('passenger');
 if (is_post()) {
     csrf_verify();
     $name  = mb_substr(input('full_name'), 0, 120);
+    $email = strtolower(mb_substr(trim(input('email')), 0, 160));
     $phone = preg_replace('/\D+/', '', input('phone'));
 
     if (mb_strlen($name) < 3) {
         flash('error', 'Full name must be at least 3 characters.');
+        redirect('profile.php');
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        flash('error', 'Enter a valid email address (e.g. yourname@gmail.com).');
+        redirect('profile.php');
+    }
+    if (db_val('SELECT id FROM users WHERE email = ? AND id <> ?', [$email, $user['id']])) {
+        flash('error', 'That email address is already used by another account.');
         redirect('profile.php');
     }
     if (!preg_match('/^9\d{9}$/', $phone)) {
@@ -41,8 +50,8 @@ if (is_post()) {
         }
     }
 
-    db_exec('UPDATE users SET full_name = ?, phone = ?, avatar = ? WHERE id = ?', [$name, $phone, $avatarPath, $user['id']]);
-    flash('success', 'Profile updated.');
+    db_exec('UPDATE users SET full_name = ?, email = ?, phone = ?, avatar = ? WHERE id = ?', [$name, $email, $phone, $avatarPath, $user['id']]);
+    flash('success', 'Profile updated! e-Tickets will be sent to ' . $email . '.');
     redirect('profile.php');
 }
 
@@ -72,8 +81,8 @@ require __DIR__ . '/includes/header.php';
                 </div>
             </div>
             <div class="field">
-                <label>Email address</label>
-                <input type="email" value="<?= e($user['email']) ?>" disabled>
+                <label for="email">Email address <span class="hint">(e-Tickets are sent to this Gmail after payment)</span></label>
+                <input type="email" id="email" name="email" required maxlength="160" value="<?= e($user['email']) ?>" placeholder="yourname@gmail.com">
             </div>
             <button class="btn btn-solid-pill" type="submit"><i class="fa-solid fa-check"></i> Save Changes</button>
         </section>

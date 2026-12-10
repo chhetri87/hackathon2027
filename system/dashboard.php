@@ -47,25 +47,33 @@ $latestTicket = db_one(
     [$uid]
 );
 
-// Live active routes from approved operators (including newly added routes without a schedule yet)
-$liveRoutes = db_all(
-    "SELECT r.id AS route_id, r.source, r.destination, r.estimated_duration_min, r.created_at AS route_created_at,
-            o.organization_name,
-            s.id AS schedule_id, s.travel_date, s.departure_time, s.fare, s.bus_id,
-            bu.bus_name
-     FROM routes r
-     JOIN operators o ON o.id = r.operator_id
-     LEFT JOIN schedules s ON s.id = (
-         SELECT s2.id FROM schedules s2
-         JOIN buses b2 ON b2.id = s2.bus_id
-         WHERE s2.route_id = r.id AND s2.status = 'scheduled' AND s2.travel_date >= CURDATE() AND b2.active = 1
-         ORDER BY s2.travel_date ASC, s2.departure_time ASC
-         LIMIT 1
-     )
-     LEFT JOIN buses bu ON bu.id = s.bus_id
-     WHERE r.active = 1 AND o.verification_status = 'approved'
-     ORDER BY r.created_at DESC, r.id DESC
-     LIMIT 8"
+$recentBills = db_all(
+    "SELECT bk.id, bk.booking_reference, bk.total_fare, bk.payment_method, bk.payment_status, bk.payment_ref, bk.paid_at, bk.created_at,
+            s.travel_date, r.source, r.destination, o.organization_name
+     FROM bookings bk
+     JOIN schedules s ON s.id = bk.schedule_id
+     JOIN routes r    ON r.id = s.route_id
+     JOIN buses bu    ON bu.id = s.bus_id
+     JOIN operators o ON o.id = bu.operator_id
+     WHERE bk.passenger_id = ? AND bk.status IN ('approved','completed')
+     ORDER BY COALESCE(bk.paid_at, bk.decided_at, bk.created_at) DESC
+     LIMIT 5",
+    [$uid]
+);
+
+// Live upcoming schedules uploaded by approved operators (newest uploaded first so new schedules show immediately!)
+$liveSchedules = db_all(
+    "SELECT s.id AS schedule_id, s.travel_date, s.departure_time, s.fare, s.bus_id, s.created_at AS sched_created_at,
+            r.id AS route_id, r.source, r.destination, r.estimated_duration_min,
+            bu.bus_name, bu.bus_type, o.organization_name
+     FROM schedules s
+     JOIN routes r    ON r.id = s.route_id
+     JOIN buses bu    ON bu.id = s.bus_id
+     JOIN operators o ON o.id = bu.operator_id
+     WHERE s.status = 'scheduled' AND TIMESTAMP(s.travel_date, s.departure_time) > NOW()
+       AND r.active = 1 AND bu.active = 1 AND o.verification_status = 'approved'
+     ORDER BY s.created_at DESC, s.id DESC
+     LIMIT 10"
 );
 
 // Latest operator route/schedule/fare updates (from audit_logs) + passenger's own recent alerts
@@ -131,16 +139,16 @@ require __DIR__ . '/includes/header.php';
 
 <!-- Quick-Access Module Strip -->
 <section class="gx-mod-grid gx-mod-6">
-    <a class="gx-mod" href="<?= e(url('search.php')) ?>"><i class="fa-solid fa-magnifying-glass"></i><strong>Search Buses</strong><span>Routes &amp; seats</span></a>
+    <a class="gx-mod" href="<?= e(url('search.php')) ?>"><i class="fa-solid fa-magnifying-glass"></i><strong>Search Vehicles</strong><span>Buses, Jeeps &amp; seats</span></a>
     <a class="gx-mod" href="<?= e(url('my_bookings.php')) ?>"><i class="fa-solid fa-ticket"></i><strong>My Bookings</strong><span>Track status</span></a>
-    <a class="gx-mod" href="<?= e(url($latestTicket ? 'ticket.php?ref=' . urlencode($latestTicket['booking_reference']) : 'my_bookings.php')) ?>"><i class="fa-solid fa-qrcode"></i><strong>Digital Ticket</strong><span>View &amp; print QR</span></a>
+    <a class="gx-mod" href="<?= e(url('ticket.php')) ?>"><i class="fa-solid fa-qrcode"></i><strong>Digital Ticket</strong><span>View &amp; choose QR</span></a>
     <a class="gx-mod" href="<?= e(url('tracking.php')) ?>"><i class="fa-solid fa-location-dot"></i><strong>Live Tracking</strong><span>Bus location</span></a>
     <a class="gx-mod" href="<?= e(url('lost_found.php')) ?>"><i class="fa-solid fa-suitcase"></i><strong>Lost &amp; Found</strong><span>Report &amp; claim</span></a>
     <a class="gx-mod" href="<?= e(url('reviews.php')) ?>"><i class="fa-solid fa-star"></i><strong>Reviews</strong><span>Rate trips</span></a>
 </section>
 
-<!-- 2-Column Content Row -->
-<section class="grid grid-2">
+<!-- Recent Bookings -->
+<section>
     <div class="card" style="margin-bottom:0">
         <div class="widget-head">
             <h2>Recent Bookings</h2>
@@ -169,6 +177,7 @@ require __DIR__ . '/includes/header.php';
                                 <a href="<?= e(url('booking.php?ref=' . urlencode($b['booking_reference']))) ?>">Details</a>
                                 <?php if (in_array($b['status'], ['approved', 'completed'], true) && $b['ticket_status']): ?>
                                     · <a href="<?= e(url('ticket.php?ref=' . urlencode($b['booking_reference']))) ?>">Ticket</a>
+                                    · <a href="<?= e(url('bill.php?ref=' . urlencode($b['booking_reference']))) ?>">Bill</a>
                                 <?php endif; ?>
                             </div>
                         </div>
@@ -177,80 +186,89 @@ require __DIR__ . '/includes/header.php';
             </ul>
         <?php endif; ?>
     </div>
-
-    <div class="card" style="margin-bottom:0">
-        <div class="widget-head">
-            <h2>Upcoming Trip &amp; Quick Actions</h2>
-            <?php if ($nextTrip): ?>
-                <a href="<?= e(url('booking.php?ref=' . urlencode($nextTrip['booking_reference']))) ?>">View trip →</a>
-            <?php endif; ?>
-        </div>
-        <?php if ($nextTrip): ?>
-            <div class="summary-box" style="margin-bottom:16px;background:#f3faf6;border-color:#c2e5d4">
-                <div class="row between" style="margin-bottom:6px">
-                    <strong><?= e($nextTrip['source']) ?> → <?= e($nextTrip['destination']) ?></strong>
-                    <?= status_badge($nextTrip['status']) ?>
-                </div>
-                <div class="muted" style="font-size:.86rem">
-                    <i class="fa-regular fa-calendar"></i> <?= e(fmt_date($nextTrip['travel_date'])) ?> · <?= e(fmt_time($nextTrip['departure_time'])) ?><br>
-                    <i class="fa-solid fa-bus"></i> <?= e($nextTrip['bus_name']) ?> (<?= e($nextTrip['organization_name']) ?>) · <?= e(npr($nextTrip['total_fare'])) ?>
-                </div>
-            </div>
-        <?php else: ?>
-            <div class="summary-box" style="margin-bottom:16px">
-                <strong>No upcoming trip scheduled</strong>
-                <p class="muted" style="margin:4px 0 10px;font-size:.86rem">Search available routes and request your preferred seat.</p>
-                <a class="btn btn-sm btn-solid-pill" href="<?= e(url('search.php')) ?>"><i class="fa-solid fa-magnifying-glass"></i> Search Buses</a>
-            </div>
-        <?php endif; ?>
-
-        <ul class="qlink-list">
-            <li><a href="<?= e(url($latestTicket ? 'ticket.php?ref=' . urlencode($latestTicket['booking_reference']) : 'my_bookings.php')) ?>"><span class="qlink-ic" style="background:#dcfce7;color:#15803d"><i class="fa-solid fa-download"></i></span> Download Latest QR Ticket</a></li>
-            <li><a href="<?= e(url('tracking.php')) ?>"><span class="qlink-ic" style="background:#ccfbf1;color:#0f766e"><i class="fa-solid fa-location-dot"></i></span> Track Live Bus Location</a></li>
-            <li><a href="<?= e(url($nextTrip ? 'booking.php?ref=' . urlencode($nextTrip['booking_reference']) : 'my_bookings.php')) ?>"><span class="qlink-ic" style="background:#fee2e2;color:#b91c1c"><i class="fa-solid fa-xmark"></i></span> Manage / Cancel Booking</a></li>
-            <li><a href="<?= e(url('complaints.php')) ?>"><span class="qlink-ic" style="background:#dbeafe;color:#1d4ed8"><i class="fa-solid fa-headset"></i></span> File Operator / Traffic Police Complaint</a></li>
-            <li><a href="<?= e(url('lost_found.php')) ?>"><span class="qlink-ic" style="background:#fef3c7;color:#b45309"><i class="fa-solid fa-suitcase"></i></span> Report Lost or Found Item</a></li>
-            <li><a href="<?= e(url('reviews.php')) ?>"><span class="qlink-ic" style="background:#f3e8ff;color:#7e22ce"><i class="fa-solid fa-star"></i></span> Rate &amp; Review Completed Trip</a></li>
-        </ul>
-    </div>
 </section>
 
-<!-- Live Operator Routes & Updates -->
+<?php if ($recentBills): ?>
+<section class="card" style="margin-top:18px">
+    <div class="widget-head">
+        <h2><i class="fa-solid fa-file-invoice-dollar" style="color:var(--brand);margin-right:6px"></i> Payment Bills &amp; Receipts</h2>
+        <span class="hint">Generated automatically after payment</span>
+    </div>
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Bill No.</th>
+                    <th>Route &amp; Operator</th>
+                    <th>Payment</th>
+                    <th>Amount</th>
+                    <th>Issued</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($recentBills as $bl): $billNo = 'INV-' . str_replace('GG-', '', $bl['booking_reference']); ?>
+                <tr>
+                    <td class="ref"><strong><?= e($billNo) ?></strong></td>
+                    <td>
+                        <strong><?= e($bl['source']) ?> → <?= e($bl['destination']) ?></strong><br>
+                        <small class="muted"><?= e($bl['organization_name']) ?> · <?= e(fmt_date($bl['travel_date'])) ?></small>
+                    </td>
+                    <td>
+                        <?php if (($bl['payment_status'] ?? 'unpaid') === 'paid'): ?>
+                            <span class="badge badge-approved">Paid · <?= e(strtoupper((string) ($bl['payment_method'] ?: 'online'))) ?></span>
+                        <?php else: ?>
+                            <span class="badge badge-pending">Counter</span>
+                        <?php endif; ?>
+                        <?php if (!empty($bl['payment_ref'])): ?>
+                            <br><small class="muted">Ref: <?= e($bl['payment_ref']) ?></small>
+                        <?php endif; ?>
+                    </td>
+                    <td><strong><?= e(npr($bl['total_fare'])) ?></strong></td>
+                    <td><small><?= e(fmt_datetime($bl['paid_at'] ?: $bl['created_at'])) ?></small></td>
+                    <td class="row" style="gap:6px">
+                        <a class="btn btn-sm btn-primary" href="<?= e(url('bill.php?ref=' . urlencode($bl['booking_reference']))) ?>" style="text-decoration:none"><i class="fa-solid fa-receipt"></i> Bill</a>
+                        <a class="btn btn-sm" href="<?= e(url('ticket.php?ref=' . urlencode($bl['booking_reference']))) ?>" style="text-decoration:none"><i class="fa-solid fa-qrcode"></i> Ticket</a>
+                    </td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
+<?php endif; ?>
+
+<!-- Live Operator Schedules & Updates -->
 <section class="grid grid-2" style="margin-top:18px">
     <div class="card" style="margin-bottom:0">
         <div class="widget-head">
-            <h2><i class="fa-solid fa-route" style="color:var(--brand);margin-right:6px"></i> Available Routes &amp; Schedules</h2>
-            <a href="<?= e(url('search.php')) ?>">Search all →</a>
+            <h2><i class="fa-solid fa-calendar-days" style="color:var(--brand);margin-right:6px"></i> Latest Operator Schedules</h2>
+            <a href="<?= e(url('routes.php')) ?>">All routes →</a>
         </div>
-        <?php if (!$liveRoutes): ?>
-            <p class="muted">No active operator routes published yet.</p>
+        <?php if (!$liveSchedules): ?>
+            <p class="muted">No upcoming operator schedules published yet.</p>
         <?php else: ?>
             <ul class="gx-list">
-                <?php foreach ($liveRoutes as $lr):
-                    $hasSched = !empty($lr['schedule_id']);
-                    $left = $hasSched ? seats_available((int) $lr['schedule_id'], (int) $lr['bus_id']) : 0; ?>
+                <?php foreach ($liveSchedules as $ls):
+                    $left = seats_available((int) $ls['schedule_id'], (int) $ls['bus_id']); ?>
                     <li>
-                        <span class="gx-av"><i class="fa-solid fa-route"></i></span>
+                        <span class="gx-av"><i class="fa-solid fa-bus"></i></span>
                         <div class="gx-list-mid">
-                            <strong><?= e($lr['source']) ?> → <?= e($lr['destination']) ?></strong>
+                            <strong><?= e($ls['source']) ?> → <?= e($ls['destination']) ?></strong>
                             <small>
-                                <?= e($lr['organization_name']) ?> · ~<?= e(fmt_duration((int) $lr['estimated_duration_min'])) ?>
-                                <?php if ($hasSched): ?>
-                                    · Next: <?= e(fmt_date($lr['travel_date'])) ?> <?= e(fmt_time($lr['departure_time'])) ?>
-                                <?php endif; ?>
+                                <?= e($ls['organization_name']) ?> · <?= e($ls['bus_name']) ?> (<?= e($ls['bus_type']) ?>)<br>
+                                <i class="fa-regular fa-calendar"></i> <?= e(fmt_date($ls['travel_date'])) ?> at <strong><?= e(fmt_time($ls['departure_time'])) ?></strong> · <?= $left ?> seat<?= $left === 1 ? '' : 's' ?> left
                             </small>
                         </div>
                         <div class="gx-list-end">
-                            <?php if ($hasSched): ?>
-                                <strong><?= e(npr($lr['fare'])) ?></strong>
-                                <small style="display:block;color:<?= $left <= 5 ? 'var(--accent)' : 'var(--brand)' ?>;font-weight:600"><?= $left ?> seat<?= $left === 1 ? '' : 's' ?> left</small>
+                            <strong><?= e(npr($ls['fare'])) ?></strong>
+                            <div style="margin-top:4px">
                                 <?php if ($left > 0): ?>
-                                    <a class="btn btn-sm btn-primary" style="margin-top:4px;padding:3px 10px;font-size:.76rem" href="<?= e(url('schedule.php?id=' . (int) $lr['schedule_id'])) ?>">Book</a>
+                                    <a class="btn btn-sm btn-primary" style="padding:3px 10px;font-size:.76rem;text-decoration:none" href="<?= e(url('schedule.php?id=' . (int) $ls['schedule_id'])) ?>">Book</a>
+                                <?php else: ?>
+                                    <span class="badge badge-bad">Full</span>
                                 <?php endif; ?>
-                            <?php else: ?>
-                                <span class="badge badge-info">New Route</span>
-                                <small style="display:block;margin-top:3px" class="muted">Schedule soon</small>
-                            <?php endif; ?>
+                            </div>
                         </div>
                     </li>
                 <?php endforeach; ?>

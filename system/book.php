@@ -19,7 +19,10 @@ $name       = mb_substr(input('contact_name'), 0, 120);
 $phone      = preg_replace('/\D+/', '', input('contact_phone'));
 $boarding   = mb_substr(input('boarding_point'), 0, 80);
 $dropping   = mb_substr(input('dropping_point'), 0, 80);
+$promoRaw   = mb_substr(input('promo_code'), 0, 40);
 $back       = 'schedule.php?id=' . $scheduleId;
+
+ensure_promo_schema();
 
 // Auto-add dropping_point on existing databases without requiring reinstall
 try {
@@ -100,18 +103,26 @@ try {
         throw new DomainException('Sorry, seat(s) ' . implode(', ', array_column($taken, 'seat_number')) . ' were just taken. Please choose other seats.');
     }
 
-    $ref   = unique_reference('GG', 'bookings', 'booking_reference');
-    $fare  = segment_fare((float) $s['fare'], $s, $stops, $boarding, $dropping);
-    $total = $fare * count($seatIds);
+    $ref      = unique_reference('GG', 'bookings', 'booking_reference');
+    $fare     = segment_fare((float) $s['fare'], $s, $stops, $boarding, $dropping);
+    $subtotal = $fare * count($seatIds);
+    $promoRes = evaluate_promo_code($promoRaw, $subtotal, (int) $s['operator_id']);
+    if ($promoRaw !== '' && !$promoRes['ok']) {
+        throw new DomainException($promoRes['message']);
+    }
+    $appliedPromo = $promoRes['code'];
+    $discountAmt  = (float) $promoRes['discount'];
+    $total        = (float) $promoRes['final_total'];
+
     $hold  = date('Y-m-d H:i:s', time() + $holdMins * 60);
     $depTs = strtotime($s['travel_date'] . ' ' . $s['departure_time']);
     if (strtotime($hold) > $depTs) {
         $hold = date('Y-m-d H:i:s', $depTs); // never hold past departure
     }
 
-    db_exec('INSERT INTO bookings (passenger_id, schedule_id, booking_reference, status, total_fare, contact_name, contact_phone, boarding_point, dropping_point, hold_expires_at, created_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-        [$user['id'], $scheduleId, $ref, 'pending', $total, $name, $phone, $boarding, $dropping, $hold, now()]);
+    db_exec('INSERT INTO bookings (passenger_id, schedule_id, booking_reference, status, total_fare, subtotal_fare, promo_code, discount_amount, contact_name, contact_phone, boarding_point, dropping_point, hold_expires_at, created_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [$user['id'], $scheduleId, $ref, 'pending', $total, $subtotal, $appliedPromo, $discountAmt, $name, $phone, $boarding, $dropping, $hold, now()]);
     $bookingId = (int) $pdo->lastInsertId();
 
     $ins = $pdo->prepare('INSERT INTO booking_seats (booking_id, schedule_id, seat_id, fare_at_booking) VALUES (?,?,?,?)');
@@ -137,5 +148,9 @@ try {
     throw $ex;
 }
 
-flash('info', 'Seats held! Choose a payment method below to confirm your ticket instantly.');
+if (!empty($appliedPromo) && $discountAmt > 0) {
+    flash('success', "Promo {$appliedPromo} applied! You saved " . npr($discountAmt) . '. Choose a payment method below to confirm your ticket.');
+} else {
+    flash('info', 'Seats held! Choose a payment method below to confirm your ticket instantly.');
+}
 redirect('payment.php?ref=' . $ref);

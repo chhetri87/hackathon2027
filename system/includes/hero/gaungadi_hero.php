@@ -9,6 +9,7 @@
     <div class="gg-blob gg-blob-1" aria-hidden="true"></div>
     <div class="gg-blob gg-blob-2" aria-hidden="true"></div>
     <div class="gg-blob gg-blob-3" aria-hidden="true"></div>
+    <div class="gg-3d-bg" id="ggHeroBus3D" aria-hidden="true"></div>
     <div class="gg-dome" aria-hidden="true"></div>
     <div class="gg-grain" aria-hidden="true"></div>
 
@@ -26,17 +27,18 @@
                 </h1>
 
                 <p class="gg-subtitle">
-                    From busy highways to remote villages, discover bus routes, check schedules,
+                    From busy highways to remote villages, discover bus &amp; jeep routes, check schedules,
                     reserve your seats and travel confidently across Nepal.
                 </p>
             </div>
 
             <div class="gg-cta-row">
-                <a class="gg-btn-primary" href="<?= e(url('search.php')) ?>">Find Your Bus →</a>
-                <a class="gg-btn-secondary" href="<?= e(url('search.php')) ?>">Explore Routes</a>
+                <a class="gg-btn-primary" href="<?= e(url('search.php')) ?>">Find Vehicles →</a>
+                <a class="gg-btn-secondary" href="<?= e(url('routes.php')) ?>">Explore Routes</a>
             </div>
 
             <?php require __DIR__ . '/bus_search_panel.php'; ?>
         </div>
     </div>
 </section>
+<script type="module" src="<?= e(url('assets/js/hero-bus-3d.js')) ?>"></script>

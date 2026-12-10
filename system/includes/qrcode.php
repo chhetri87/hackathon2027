@@ -40,6 +40,12 @@ final class QrCode
         return $qr->toSvg($pixelSize, $dark);
     }
 
+    public static function png(string $text, int $scale = 6): string
+    {
+        $qr = new self($text);
+        return $qr->toPng($scale);
+    }
+
     public function __construct(string $text)
     {
         $data = array_values(unpack('C*', $text) ?: []);
@@ -411,5 +417,32 @@ final class QrCode
         return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $dim . ' ' . $dim . '" width="' . $pixelSize . '" height="' . $pixelSize
             . '" shape-rendering="crispEdges" role="img" aria-label="QR code">'
             . '<rect width="100%" height="100%" fill="#fff"/><path d="' . $path . '" fill="' . htmlspecialchars($dark, ENT_QUOTES) . '"/></svg>';
+    }
+
+    /**
+     * Pure-PHP 8-bit grayscale PNG encoder (no GD required, uses zlib only).
+     */
+    public function toPng(int $scale = 6): string
+    {
+        $scale  = max(2, min(16, $scale));
+        $border = 4;
+        $dim    = ($this->size + $border * 2) * $scale;
+        $raw    = '';
+        for ($py = 0; $py < $dim; $py++) {
+            $my = intdiv($py, $scale) - $border;
+            $row = "\x00"; // PNG filter type 0 (None)
+            for ($px = 0; $px < $dim; $px++) {
+                $mx = intdiv($px, $scale) - $border;
+                $isDark = ($my >= 0 && $my < $this->size && $mx >= 0 && $mx < $this->size && $this->modules[$my][$mx]);
+                $row .= $isDark ? "\x11" : "\xFF";
+            }
+            $raw .= $row;
+        }
+        $chunk = static function (string $type, string $data): string {
+            return pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        };
+        $ihdr = pack('NNCCCCC', $dim, $dim, 8, 0, 0, 0, 0); // 8-bit grayscale
+        $idat = gzcompress($raw, 6);
+        return "\x89PNG\r\n\x1A\n" . $chunk('IHDR', $ihdr) . $chunk('IDAT', $idat) . $chunk('IEND', '');
     }
 }

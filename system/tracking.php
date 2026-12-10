@@ -50,7 +50,7 @@ if (input('ajax') === '1') {
 
 // Passenger's approved upcoming/recent bookings
 $myTrips = db_all(
-    "SELECT bk.booking_reference, s.id AS schedule_id, s.travel_date, s.departure_time,
+    "SELECT bk.booking_reference, s.id AS schedule_id, s.route_id, s.travel_date, s.departure_time,
             r.source, r.destination, bu.bus_name, bu.registration_number, o.organization_name,
             COALESCE(t.tracking_enabled, 0) AS tracking_enabled,
             bl.latitude, bl.longitude, bl.location_note, bl.recorded_at
@@ -78,12 +78,26 @@ if (!$selected && $myTrips) {
     $selected = $myTrips[0];
 }
 
+$selectedStops = [];
+if ($selected && !empty($selected['route_id'])) {
+    try {
+        $selectedStops = array_column(
+            db_all('SELECT stop_name FROM route_stops WHERE route_id = ? ORDER BY stop_order ASC', [(int) $selected['route_id']]),
+            'stop_name'
+        );
+    } catch (Throwable $ignored) {}
+}
+
+$geoApiKey   = trim((string) setting('geoapify_api_key', ''));
+$geoMapStyle = (string) setting('geoapify_map_style', 'osm-bright');
+
 $pageTitle      = 'Live Bus Tracking';
 $passengerShell = true;
 require __DIR__ . '/includes/header.php';
 ?>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="<?= e(url('assets/js/geoapify-route.js')) ?>?v=2"></script>
 
 <div class="dash-head">
     <div class="dash-crumb"><i class="fa-solid fa-house"></i> <span>/</span> <span>Live Bus Tracking</span></div>
@@ -103,13 +117,16 @@ require __DIR__ . '/includes/header.php';
                 <?php endif; ?>
             </div>
             <?php if ($selected): ?>
-                <button type="button" class="btn btn-sm" id="btnRefreshLoc"><i class="fa-solid fa-rotate"></i> Refresh</button>
+                <div class="row" style="gap:8px">
+                    <button type="button" class="btn btn-sm btn-primary" id="btnToggleBusDrive"><i class="fa-solid fa-pause"></i> Pause Bus</button>
+                    <button type="button" class="btn btn-sm" id="btnRefreshLoc"><i class="fa-solid fa-rotate"></i> Refresh</button>
+                </div>
             <?php endif; ?>
         </div>
 
         <div id="trackStatus" class="alert <?= ($selected && (int) $selected['tracking_enabled'] && $selected['latitude'] !== null) ? 'alert-success' : 'alert-info' ?>">
             <?php if (!$selected): ?>
-                You have no upcoming booked trips to track yet. <a href="<?= e(url('search.php')) ?>">Search buses</a> to book a trip.
+                You have no upcoming booked trips to track yet. <a href="<?= e(url('search.php')) ?>">Search vehicles</a> to book a trip.
             <?php elseif ((int) $selected['tracking_enabled'] && $selected['latitude'] !== null): ?>
                 <strong>Tracking active</strong> · Last updated: <span id="trackTime"><?= e(fmt_datetime($selected['recorded_at'])) ?> (<?= e(time_ago($selected['recorded_at'])) ?>)</span>
                 <?php if ($selected['location_note']): ?> · <span id="trackNote"><?= e($selected['location_note']) ?></span><?php endif; ?>
@@ -118,8 +135,12 @@ require __DIR__ . '/includes/header.php';
             <?php endif; ?>
         </div>
 
-        <div id="busMap" style="height:380px;border-radius:14px;border:1px solid var(--line);z-index:1"></div>
-        <p class="hint" style="margin:10px 0 0">Map tiles © OpenStreetMap contributors. Location updates appear only while an authorized operator enables sharing for the active trip.</p>
+        <div id="routeMetricsBar" class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px;display:none"></div>
+
+        <div id="busMap" style="height:400px;border-radius:14px;border:1px solid var(--line);z-index:1"></div>
+        <p class="hint" style="margin:10px 0 0">
+            <?= $geoApiKey !== '' ? 'Live highway routing &amp; map tiles powered by Geoapify.' : 'Map tiles © OpenStreetMap contributors. Add a Geoapify API key in SuperAdmin Settings for live road routing &amp; ETA.' ?>
+        </p>
     </section>
 
     <aside class="card">
@@ -149,23 +170,87 @@ require __DIR__ . '/includes/header.php';
 
 <script>
 (function () {
-    var hasLoc = <?= ($selected && (int) $selected['tracking_enabled'] && $selected['latitude'] !== null) ? 'true' : 'false' ?>;
-    var initLat = <?= ($selected && $selected['latitude'] !== null) ? (float) $selected['latitude'] : 27.7172 ?>;
-    var initLng = <?= ($selected && $selected['longitude'] !== null) ? (float) $selected['longitude'] : 85.3240 ?>;
-    var map = L.map('busMap').setView([initLat, initLng], hasLoc ? 12 : 8);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 18, attribution: '&copy; OpenStreetMap'
-    }).addTo(map);
+    var apiKey   = <?= json_encode($geoApiKey) ?>;
+    var mapStyle = <?= json_encode($geoMapStyle) ?>;
+    var hasLoc   = <?= ($selected && (int) $selected['tracking_enabled'] && $selected['latitude'] !== null) ? 'true' : 'false' ?>;
+    var initLat  = <?= ($selected && $selected['latitude'] !== null) ? (float) $selected['latitude'] : 27.7172 ?>;
+    var initLng  = <?= ($selected && $selected['longitude'] !== null) ? (float) $selected['longitude'] : 85.3240 ?>;
+    var source   = <?= json_encode($selected['source'] ?? '') ?>;
+    var dest     = <?= json_encode($selected['destination'] ?? '') ?>;
+    var stops    = <?= json_encode($selectedStops) ?>;
 
-    var marker = null;
-    if (hasLoc) {
-        marker = L.marker([initLat, initLng]).addTo(map)
-            .bindPopup('<strong><?= e($selected['bus_name'] ?? 'Bus') ?></strong><br><?= e($selected['location_note'] ?? 'On route') ?>')
-            .openPopup();
+    var map = GantabyaGeoapify.initMap('busMap', apiKey, mapStyle, [initLat, initLng], hasLoc ? 12 : 8);
+    var metricsBar = document.getElementById('routeMetricsBar');
+    var driveBtn   = document.getElementById('btnToggleBusDrive');
+    var destPt     = null;
+    var routeTotal = null;
+    var animator   = null;
+
+    function renderMetrics(total, liveTick) {
+        if (!metricsBar) return;
+        var html = '';
+        if (total) {
+            html += '<span class="tag" style="background:#eef8f3;color:#0f5c42;font-weight:700"><i class="fa-solid fa-road"></i> Route: ' + total.distanceKm + ' km</span>';
+            html += '<span class="tag" style="background:#eef8f3;color:#0f5c42;font-weight:700"><i class="fa-regular fa-clock"></i> Est. Drive: ' + total.durationText + '</span>';
+        }
+        if (liveTick) {
+            if (liveTick.arrived) {
+                html += '<span class="tag" style="background:#dcfce7;color:#15803d;font-weight:700"><i class="fa-solid fa-flag-checkered"></i> Arrived at Destination (100%)</span>';
+            } else {
+                html += '<span class="tag" style="background:#fffbeb;color:#b45309;font-weight:700"><i class="fa-solid fa-bus"></i> Remaining: ' + liveTick.remainingKm + ' km · ETA ' + liveTick.remainingText + ' (' + liveTick.pct + '%)</span>';
+            }
+        }
+        if (html) {
+            metricsBar.innerHTML = html;
+            metricsBar.style.display = 'flex';
+        }
+    }
+
+    if (source && dest) {
+        GantabyaGeoapify.drawLiveRoute(map, apiKey, {
+            source: source,
+            destination: dest,
+            stops: stops,
+            onRouteInfo: function (info) {
+                if (info && info.dest) destPt = info.dest;
+                if (info && info.total) routeTotal = info.total;
+                renderMetrics(routeTotal, null);
+                if (info && info.latlngs && info.latlngs.length > 1) {
+                    if (animator) animator.destroy();
+                    animator = GantabyaGeoapify.createRouteAnimator(map, info.latlngs, {
+                        busName: <?= json_encode($selected['bus_name'] ?? 'Gantabya Bus') ?>,
+                        totalKm: routeTotal ? routeTotal.distanceKm : null,
+                        totalSec: routeTotal ? routeTotal.durationSec : null,
+                        loopSeconds: 360,
+                        onTick: function (tick) {
+                            renderMetrics(routeTotal, tick);
+                        },
+                        onArrive: function () {
+                            if (driveBtn) driveBtn.innerHTML = '<i class="fa-solid fa-rotate-right"></i> Replay Route';
+                        }
+                    });
+                    if (animator) {
+                        if (hasLoc) animator.jumpTo(initLat, initLng);
+                        animator.start();
+                    }
+                }
+            }
+        });
+    }
+
+    if (driveBtn) {
+        driveBtn.addEventListener('click', function () {
+            if (!animator) return;
+            var isNowRunning = animator.toggle();
+            driveBtn.innerHTML = isNowRunning
+                ? '<i class="fa-solid fa-pause"></i> Pause Bus'
+                : '<i class="fa-solid fa-play"></i> Move Bus';
+        });
     }
 
     var schedId = <?= $selected ? (int) $selected['schedule_id'] : 0 ?>;
     var statusEl = document.getElementById('trackStatus');
+    var lastRecordedAt = <?= json_encode($selected && !empty($selected['recorded_at']) ? fmt_datetime($selected['recorded_at']) : '') ?>;
     function poll() {
         if (!schedId) { return; }
         fetch('<?= e(url('tracking.php')) ?>?ajax=1&schedule=' + schedId)
@@ -174,16 +259,14 @@ require __DIR__ . '/includes/header.php';
                 if (d.active) {
                     statusEl.className = 'alert alert-success';
                     statusEl.innerHTML = '<strong>Tracking active</strong> · Last updated: ' + d.recorded_at + ' (' + d.ago + ') · ' + d.note;
-                    if (!marker) {
-                        marker = L.marker([d.lat, d.lng]).addTo(map);
-                    } else {
-                        marker.setLatLng([d.lat, d.lng]);
+                    if (animator && d.recorded_at && d.recorded_at !== lastRecordedAt) {
+                        lastRecordedAt = d.recorded_at;
+                        animator.jumpTo(d.lat, d.lng);
+                        animator.marker.bindPopup('<strong><?= e($selected['bus_name'] ?? 'Bus') ?></strong><br>' + d.note);
                     }
-                    marker.bindPopup('<strong><?= e($selected['bus_name'] ?? 'Bus') ?></strong><br>' + d.note).openPopup();
-                    map.panTo([d.lat, d.lng]);
                 } else {
                     statusEl.className = 'alert alert-info';
-                    statusEl.innerHTML = '<strong>Location unavailable.</strong> The operator has not enabled live location sharing for this trip yet.';
+                    statusEl.innerHTML = '<strong>Live route preview active.</strong> Operator GPS sharing is currently off — showing live bus movement along the highway route.';
                 }
             }).catch(function () {});
     }

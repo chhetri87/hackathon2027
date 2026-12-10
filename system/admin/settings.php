@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/mailer.php';
 
 require_admin();
 $s = site_settings();
@@ -13,6 +14,38 @@ if (is_post()) {
         site_settings(true);
         audit('settings_updated', 'system', null, 'Reset site logo to default');
         flash('success', 'Site logo reset to default.');
+        redirect('admin/settings.php');
+    }
+
+    if ($action === 'test_smtp_conn') {
+        $res = smtp_test_connection(
+            input('smtp_host', 'smtp.gmail.com'),
+            input_int('smtp_port', 587),
+            input('smtp_username'),
+            input('smtp_password')
+        );
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode($res);
+        exit;
+    }
+
+    if ($action === 'test_smtp') {
+        $testTo = trim(input('test_email'));
+        if (!filter_var($testTo, FILTER_VALIDATE_EMAIL)) {
+            flash('error', 'Enter a valid email address to send a test email.');
+            redirect('admin/settings.php');
+        }
+        $res = smtp_send_email(
+            $testTo,
+            'Gantabya Admin',
+            setting('site_name', APP_NAME) . ' — Gmail SMTP Test Successful',
+            '<div style="font-family:Arial,sans-serif;padding:18px;border:1px solid #d1fae5;border-radius:12px;background:#f0fdf4"><h2 style="color:#0f5c41;margin-top:0">Gmail SMTP is working!</h2><p>Your ' . e(setting('site_name', APP_NAME)) . ' server can now email digital QR e-Tickets to passengers automatically after payment.</p></div>'
+        );
+        if ($res['ok']) {
+            flash('success', 'Test email sent to ' . $testTo . '! Check your inbox.');
+        } else {
+            flash('error', 'Test email failed: ' . $res['error']);
+        }
         redirect('admin/settings.php');
     }
 
@@ -31,6 +64,16 @@ if (is_post()) {
         'demo_banner'           => isset($_POST['demo_banner']) ? '1' : '0',
         'turnstile_site_key'    => mb_substr(input('turnstile_site_key'), 0, 120),
         'turnstile_secret_key'  => mb_substr(input('turnstile_secret_key'), 0, 120),
+        'khalti_mode'           => input('khalti_mode') === 'live' ? 'live' : 'sandbox',
+        'khalti_public_key'     => mb_substr(input('khalti_public_key'), 0, 160),
+        'khalti_secret_key'     => mb_substr(input('khalti_secret_key'), 0, 160),
+        'geoapify_api_key'      => mb_substr(trim(input('geoapify_api_key')), 0, 160),
+        'geoapify_map_style'    => in_array(input('geoapify_map_style'), ['osm-bright', 'klokantech-basic', 'osm-carto', 'positron'], true) ? input('geoapify_map_style') : 'osm-bright',
+        'smtp_host'             => mb_substr(input('smtp_host', 'smtp.gmail.com'), 0, 120),
+        'smtp_port'             => (string) max(1, min(65535, input_int('smtp_port', 587))),
+        'smtp_username'         => mb_substr(input('smtp_username'), 0, 160),
+        'smtp_password'         => mb_substr(input('smtp_password'), 0, 120),
+        'smtp_from_name'        => mb_substr(input('smtp_from_name'), 0, 100),
     ];
 
     if (mb_strlen($fields['site_name']) < 2) {
@@ -202,6 +245,85 @@ require __DIR__ . '/../includes/header.php';
                 </div>
             </fieldset>
 
+            <fieldset style="border:1.5px solid #e9d5ff;background:#fcfaff;border-radius:14px;padding:18px 20px;margin-bottom:18px">
+                <legend style="color:#5c2d91;font-weight:800;padding:0 8px"><i class="fa-solid fa-wallet"></i> Khalti ePayment v2 API (SuperAdmin Receiving Account)</legend>
+                <p class="hint" style="margin:0 0 14px">Operator monthly package fees (<?= e(npr(VEHICLE_SLOT_MONTHLY_FEE)) ?>/month per extra vehicle or rental) are paid directly into this SuperAdmin Khalti account. Use <strong>Sandbox</strong> for keys from <code>test-admin.khalti.com</code> or <strong>Live</strong> for <code>admin.khalti.com</code>.</p>
+                <div class="field" style="margin-bottom:12px">
+                    <label for="khalti_mode">Khalti Environment</label>
+                    <select id="khalti_mode" name="khalti_mode" style="background:#fff">
+                        <option value="sandbox" <?= ($s['khalti_mode'] ?? 'sandbox') === 'sandbox' ? 'selected' : '' ?>>Sandbox / Test (dev.khalti.com)</option>
+                        <option value="live" <?= ($s['khalti_mode'] ?? 'sandbox') === 'live' ? 'selected' : '' ?>>Live / Production (khalti.com)</option>
+                    </select>
+                </div>
+                <div class="grid grid-2" style="gap:14px">
+                    <div class="field" style="margin-bottom:0">
+                        <label for="khalti_public_key">Public Key <span class="hint">(optional)</span></label>
+                        <input type="text" id="khalti_public_key" name="khalti_public_key" autocomplete="off" maxlength="160" value="<?= e($s['khalti_public_key'] ?? '') ?>" placeholder="live_public_key_..." style="background:#fff">
+                    </div>
+                    <div class="field" style="margin-bottom:0">
+                        <label for="khalti_secret_key">Secret Key</label>
+                        <input type="password" id="khalti_secret_key" name="khalti_secret_key" autocomplete="new-password" maxlength="160" value="<?= e($s['khalti_secret_key'] ?? '') ?>" placeholder="live_secret_key_..." style="background:#fff">
+                    </div>
+                </div>
+            </fieldset>
+
+            <fieldset style="border:1px solid #a7f3d0;background:#f4fbf8;border-radius:12px;padding:16px">
+                <legend style="color:#0f5c42;font-weight:700"><i class="fa-solid fa-map-location-dot"></i> Geoapify Maps &amp; Live Routing API</legend>
+                <p class="hint" style="margin-top:0">Enter your API key from <code>myprojects.geoapify.com</code> to power high-detail map tiles, real Nepal highway routing, live distance/ETA, and live bus tracking across Passenger, Operator, and Routes pages.</p>
+                <div class="grid grid-2" style="gap:14px">
+                    <div class="field" style="margin-bottom:0">
+                        <label for="geoapify_api_key">Geoapify API Key</label>
+                        <input type="text" id="geoapify_api_key" name="geoapify_api_key" autocomplete="off" maxlength="160" value="<?= e($s['geoapify_api_key'] ?? '') ?>" placeholder="Paste your Geoapify API key..." style="background:#fff">
+                    </div>
+                    <div class="field" style="margin-bottom:0">
+                        <label for="geoapify_map_style">Map Style</label>
+                        <select id="geoapify_map_style" name="geoapify_map_style" style="background:#fff">
+                            <option value="osm-bright" <?= ($s['geoapify_map_style'] ?? 'osm-bright') === 'osm-bright' ? 'selected' : '' ?>>OSM Bright (Recommended)</option>
+                            <option value="klokantech-basic" <?= ($s['geoapify_map_style'] ?? '') === 'klokantech-basic' ? 'selected' : '' ?>>Klokantech Basic (Clean)</option>
+                            <option value="osm-carto" <?= ($s['geoapify_map_style'] ?? '') === 'osm-carto' ? 'selected' : '' ?>>OSM Carto (Detailed)</option>
+                            <option value="positron" <?= ($s['geoapify_map_style'] ?? '') === 'positron' ? 'selected' : '' ?>>Positron (Minimal Light)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px">
+                    <button class="btn btn-sm" type="button" id="btnTestGeoapify"><i class="fa-solid fa-route"></i> Test Geoapify Key</button>
+                    <span id="geoapifyTestStatus" style="font-size:.84rem;font-weight:600"></span>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <legend>Gmail SMTP (Auto-Email e-Ticket to Passenger)</legend>
+                <p class="hint" style="margin-top:0">Use your Gmail address and a <strong>16-character Google App Password</strong> (Google Account &rarr; Security &rarr; 2-Step Verification &rarr; App Passwords). After payment or approval, the QR e-Ticket is emailed automatically to the passenger's email.</p>
+                <div class="grid grid-3">
+                    <div class="field">
+                        <label for="smtp_host">SMTP Host</label>
+                        <input type="text" id="smtp_host" name="smtp_host" maxlength="120" value="<?= e($s['smtp_host'] ?? 'smtp.gmail.com') ?>" placeholder="smtp.gmail.com">
+                    </div>
+                    <div class="field">
+                        <label for="smtp_port">SMTP Port</label>
+                        <input type="number" id="smtp_port" name="smtp_port" min="1" max="65535" value="<?= e($s['smtp_port'] ?? '587') ?>">
+                    </div>
+                    <div class="field">
+                        <label for="smtp_from_name">Sender Name</label>
+                        <input type="text" id="smtp_from_name" name="smtp_from_name" maxlength="100" value="<?= e($s['smtp_from_name'] ?? 'Gantabya e-Ticketing') ?>" placeholder="Gantabya e-Ticketing">
+                    </div>
+                </div>
+                <div class="grid grid-2">
+                    <div class="field">
+                        <label for="smtp_username">Gmail Address <span class="hint">(must be your real @gmail.com)</span></label>
+                        <input type="email" id="smtp_username" name="smtp_username" autocomplete="off" maxlength="160" value="<?= e($s['smtp_username'] ?? '') ?>" placeholder="yourname@gmail.com">
+                    </div>
+                    <div class="field">
+                        <label for="smtp_password">Gmail App Password</label>
+                        <input type="password" id="smtp_password" name="smtp_password" autocomplete="new-password" maxlength="120" value="<?= e($s['smtp_password'] ?? '') ?>" placeholder="xxxx xxxx xxxx xxxx">
+                    </div>
+                </div>
+                <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px">
+                    <button class="btn btn-sm" type="button" id="btnTestSmtpConn"><i class="fa-solid fa-plug-circle-check"></i> Test Connection</button>
+                    <span id="smtpConnStatus" style="font-size:.86rem;font-weight:600"></span>
+                </div>
+            </fieldset>
+
             <button class="btn btn-primary" type="submit">Save platform settings</button>
         </form>
     </section>
@@ -217,6 +339,19 @@ require __DIR__ . '/../includes/header.php';
             </form>
         </section>
         <section class="card">
+            <h3>Test Gmail Ticket Email</h3>
+            <p class="muted" style="font-size:.86rem">Save your Gmail SMTP settings first, then send a test email to confirm delivery.</p>
+            <form method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="test_smtp">
+                <div class="field">
+                    <label for="test_email">Send test to</label>
+                    <input type="email" id="test_email" name="test_email" required value="<?= e($s['smtp_username'] ?? $s['support_email'] ?? '') ?>" placeholder="recipient@gmail.com">
+                </div>
+                <button class="btn btn-sm btn-primary" type="submit"><i class="fa-regular fa-paper-plane"></i> Send Test Email</button>
+            </form>
+        </section>
+        <section class="card">
             <h3>Live preview</h3>
             <div class="summary-box">
                 <div style="margin-bottom:8px">
@@ -228,4 +363,77 @@ require __DIR__ . '/../includes/header.php';
         </section>
     </aside>
 </div>
+<script>
+(function () {
+    var btn = document.getElementById('btnTestSmtpConn');
+    var out = document.getElementById('smtpConnStatus');
+    if (!btn || !out) return;
+    btn.addEventListener('click', function () {
+        btn.disabled = true;
+        out.style.color = '#64748b';
+        out.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Testing connection to Gmail SMTP...';
+        var csrfEl = document.querySelector('input[name="csrf"]');
+        var fd = new FormData();
+        if (csrfEl) fd.append('csrf', csrfEl.value);
+        fd.append('action', 'test_smtp_conn');
+        fd.append('smtp_host', document.getElementById('smtp_host').value);
+        fd.append('smtp_port', document.getElementById('smtp_port').value);
+        fd.append('smtp_username', document.getElementById('smtp_username').value);
+        fd.append('smtp_password', document.getElementById('smtp_password').value);
+        fetch(window.location.href, { method: 'POST', body: fd })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                btn.disabled = false;
+                if (d && d.ok) {
+                    out.style.color = '#15803d';
+                    out.innerHTML = '<i class="fa-solid fa-circle-check"></i> ' + d.message;
+                } else {
+                    out.style.color = '#b91c1c';
+                    out.innerHTML = '<i class="fa-solid fa-circle-xmark"></i> ' + (d && d.message ? d.message : 'Connection failed.');
+                }
+            })
+            .catch(function () {
+                btn.disabled = false;
+                out.style.color = '#b91c1c';
+                out.innerHTML = '<i class="fa-solid fa-circle-xmark"></i> Network error while testing SMTP.';
+            });
+    });
+})();
+(function () {
+    var gBtn = document.getElementById('btnTestGeoapify');
+    var gOut = document.getElementById('geoapifyTestStatus');
+    var gKey = document.getElementById('geoapify_api_key');
+    if (!gBtn || !gOut || !gKey) return;
+    gBtn.addEventListener('click', function () {
+        var key = gKey.value.trim();
+        if (!key) {
+            gOut.style.color = '#b91c1c';
+            gOut.innerHTML = '<i class="fa-solid fa-circle-xmark"></i> Please paste your Geoapify API key first.';
+            return;
+        }
+        gBtn.disabled = true;
+        gOut.style.color = '#64748b';
+        gOut.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying Geoapify Routing API...';
+        fetch('https://api.geoapify.com/v1/routing?waypoints=27.7172,85.3240|27.9114,84.8966&mode=drive&apiKey=' + encodeURIComponent(key))
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                gBtn.disabled = false;
+                if (d && d.features && d.features.length > 0) {
+                    var km = (d.features[0].properties.distance / 1000).toFixed(1);
+                    var mins = Math.round(d.features[0].properties.time / 60);
+                    gOut.style.color = '#15803d';
+                    gOut.innerHTML = '<i class="fa-solid fa-circle-check"></i> Geoapify Connected! Live route ready (' + km + ' km · ~' + mins + ' min). Click "Save platform settings" below.';
+                } else {
+                    gOut.style.color = '#b91c1c';
+                    gOut.innerHTML = '<i class="fa-solid fa-circle-xmark"></i> ' + (d && d.message ? d.message : 'Invalid Geoapify API key.');
+                }
+            })
+            .catch(function () {
+                gBtn.disabled = false;
+                gOut.style.color = '#b91c1c';
+                gOut.innerHTML = '<i class="fa-solid fa-circle-xmark"></i> Could not reach Geoapify API. Check internet connection.';
+            });
+    });
+})();
+</script>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -82,7 +82,7 @@ if (is_post()) {
 }
 
 $schedules = db_all(
-    "SELECT s.id, s.travel_date, s.departure_time, b.bus_name, r.source, r.destination,
+    "SELECT s.id, s.route_id, s.travel_date, s.departure_time, b.bus_name, r.source, r.destination,
             COALESCE(t.tracking_enabled, 0) AS tracking_enabled,
             bl.latitude, bl.longitude, bl.location_note, bl.recorded_at
      FROM schedules s
@@ -95,10 +95,46 @@ $schedules = db_all(
     [$opId]
 );
 
+$geoApiKey   = trim((string) setting('geoapify_api_key', ''));
+$geoMapStyle = (string) setting('geoapify_map_style', 'osm-bright');
+
+// Preload intermediate stops per route for live Geoapify route drawing
+$stopsByRoute = [];
+if ($schedules) {
+    $rIds = array_values(array_unique(array_map(fn($x) => (int) $x['route_id'], $schedules)));
+    if ($rIds) {
+        try {
+            $inR = implode(',', array_fill(0, count($rIds), '?'));
+            foreach (db_all("SELECT route_id, stop_name FROM route_stops WHERE route_id IN ($inR) ORDER BY stop_order ASC", $rIds) as $st) {
+                $stopsByRoute[(int) $st['route_id']][] = $st['stop_name'];
+            }
+        } catch (Throwable $ignored) {}
+    }
+}
+
 $pageTitle     = 'Trip Location Sharing';
 $operatorShell = true;
 require __DIR__ . '/../includes/header.php';
 ?>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="<?= e(url('assets/js/geoapify-route.js')) ?>?v=2"></script>
+
+<?php if ($schedules): ?>
+<section class="card" style="margin-bottom:18px">
+    <div class="row between" style="flex-wrap:wrap;gap:10px;margin-bottom:10px;align-items:center">
+        <div>
+            <h2 style="margin:0"><i class="fa-solid fa-map-location-dot" style="color:var(--brand);margin-right:6px"></i> Live Route Map</h2>
+            <small class="muted" id="opMapSubtitle">Select any scheduled departure below to inspect its live Geoapify highway route.</small>
+        </div>
+        <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+            <div id="opRouteMetrics" class="row" style="gap:8px;flex-wrap:wrap"></div>
+            <button type="button" class="btn btn-sm btn-primary" id="btnOpToggleDrive"><i class="fa-solid fa-pause"></i> Pause Bus</button>
+        </div>
+    </div>
+    <div id="opBusMap" style="height:340px;border-radius:14px;border:1px solid var(--line);z-index:1"></div>
+</section>
+<?php endif; ?>
 <section class="card">
     <h2>Live Bus Location Sharing</h2>
     <p class="muted">Share consent-based location updates for active departures. Passengers with a booking on that schedule see the latest point and update time.</p>
@@ -137,6 +173,9 @@ require __DIR__ . '/../includes/header.php';
                             <i class="fa-solid fa-location-crosshairs"></i> Share My GPS
                         </button>
                     <?php endif; ?>
+                    <button type="button" class="btn btn-sm btn-ghost" data-show-route="<?= (int) $s['id'] ?>">
+                        <i class="fa-solid fa-route"></i> Show on Map
+                    </button>
                 </div>
 
                 <?php if ($live): ?>
@@ -185,5 +224,117 @@ document.querySelectorAll('[data-gps-push]').forEach(function (btn) {
         }, { enableHighAccuracy: true, timeout: 10000 });
     });
 });
+<?php if ($schedules):
+    $schedMapData = [];
+    foreach ($schedules as $sc) {
+        $schedMapData[(int) $sc['id']] = [
+            'source' => $sc['source'],
+            'dest'   => $sc['destination'],
+            'bus'    => $sc['bus_name'],
+            'stops'  => $stopsByRoute[(int) $sc['route_id']] ?? [],
+            'live'   => ((int) $sc['tracking_enabled'] === 1 && $sc['latitude'] !== null),
+            'lat'    => $sc['latitude'] !== null ? (float) $sc['latitude'] : null,
+            'lng'    => $sc['longitude'] !== null ? (float) $sc['longitude'] : null,
+            'note'   => $sc['location_note'] ?: 'On route',
+        ];
+    }
+?>
+(function () {
+    var apiKey   = <?= json_encode($geoApiKey) ?>;
+    var mapStyle = <?= json_encode($geoMapStyle) ?>;
+    var data     = <?= json_encode($schedMapData) ?>;
+    var ids      = Object.keys(data);
+    if (!ids.length) return;
+
+    var map = GantabyaGeoapify.initMap('opBusMap', apiKey, mapStyle, [27.7172, 85.3240], 8);
+    var activeLayer = null;
+    var animator    = null;
+    var subEl       = document.getElementById('opMapSubtitle');
+    var metEl       = document.getElementById('opRouteMetrics');
+    var driveBtn    = document.getElementById('btnOpToggleDrive');
+
+    function renderOpMetrics(total, tick) {
+        if (!metEl) return;
+        var h = '';
+        if (total) {
+            h += '<span class="tag" style="background:#eef8f3;color:#0f5c42;font-weight:700"><i class="fa-solid fa-road"></i> ' + total.distanceKm + ' km</span>';
+            h += '<span class="tag" style="background:#eef8f3;color:#0f5c42;font-weight:700"><i class="fa-regular fa-clock"></i> ' + total.durationText + '</span>';
+        }
+        if (tick) {
+            if (tick.arrived) {
+                h += '<span class="tag" style="background:#dcfce7;color:#15803d;font-weight:700"><i class="fa-solid fa-flag-checkered"></i> Arrived (100%)</span>';
+            } else {
+                h += '<span class="tag" style="background:#fffbeb;color:#b45309;font-weight:700"><i class="fa-solid fa-bus"></i> Left: ' + tick.remainingKm + ' km · ETA ' + tick.remainingText + ' (' + tick.pct + '%)</span>';
+            }
+        }
+        metEl.innerHTML = h;
+    }
+
+    function showSchedule(id) {
+        var item = data[id];
+        if (!item) return;
+        if (activeLayer) { map.removeLayer(activeLayer); activeLayer = null; }
+        if (animator)    { animator.destroy(); animator = null; }
+        if (subEl) subEl.textContent = item.source + ' → ' + item.dest + ' · ' + item.bus;
+        if (metEl) metEl.innerHTML = '<span class="muted" style="font-size:.82rem"><i class="fa-solid fa-spinner fa-spin"></i> Loading route...</span>';
+
+        GantabyaGeoapify.drawLiveRoute(map, apiKey, {
+            source: item.source,
+            destination: item.dest,
+            stops: item.stops,
+            onRouteInfo: function (info) {
+                var total = info ? info.total : null;
+                renderOpMetrics(total, null);
+                if (info && info.latlngs && info.latlngs.length > 1) {
+                    if (animator) animator.destroy();
+                    animator = GantabyaGeoapify.createRouteAnimator(map, info.latlngs, {
+                        busName: item.bus,
+                        totalKm: total ? total.distanceKm : null,
+                        totalSec: total ? total.durationSec : null,
+                        loopSeconds: 360,
+                        onTick: function (tick) {
+                            renderOpMetrics(total, tick);
+                        },
+                        onArrive: function () {
+                            if (driveBtn) driveBtn.innerHTML = '<i class="fa-solid fa-rotate-right"></i> Replay Route';
+                        }
+                    });
+                    if (animator) {
+                        if (item.live && item.lat != null && item.lng != null) {
+                            animator.jumpTo(item.lat, item.lng);
+                        }
+                        animator.start();
+                        if (driveBtn) driveBtn.innerHTML = '<i class="fa-solid fa-pause"></i> Pause Bus';
+                    }
+                }
+            }
+        }).then(function (res) {
+            if (res && res.layerGroup) activeLayer = res.layerGroup;
+        });
+    }
+
+    if (driveBtn) {
+        driveBtn.addEventListener('click', function () {
+            if (!animator) return;
+            var running = animator.toggle();
+            driveBtn.innerHTML = running
+                ? '<i class="fa-solid fa-pause"></i> Pause Bus'
+                : '<i class="fa-solid fa-play"></i> Move Bus';
+        });
+    }
+
+    document.querySelectorAll('[data-show-route]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            showSchedule(btn.getAttribute('data-show-route'));
+            var el = document.getElementById('opBusMap');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+    });
+
+    // Auto-load first live schedule (or first upcoming schedule)
+    var firstLive = ids.find(function (k) { return data[k].live; }) || ids[0];
+    showSchedule(firstLive);
+})();
+<?php endif; ?>
 </script>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

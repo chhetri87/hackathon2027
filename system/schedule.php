@@ -8,7 +8,7 @@ $from = mb_substr(input('from'), 0, 80);
 $to   = mb_substr(input('to'), 0, 80);
 
 $s = db_one(
-    "SELECT s.*, b.bus_name, b.bus_type, b.amenities, b.description AS bus_description, b.bus_photos, b.registration_number, b.capacity,
+    "SELECT s.*, b.operator_id, b.bus_name, b.bus_type, b.amenities, b.description AS bus_description, b.bus_photos, b.registration_number, b.capacity,
             r.source, r.destination, r.estimated_duration_min,
             o.organization_name, o.cancellation_policy, o.contact_phone AS operator_phone
      FROM schedules s
@@ -43,6 +43,7 @@ $defaultDropping = ($idxTo > 0) ? $points[$idxTo] : $s['destination'];
 $pointMinutes    = route_point_minutes($s, $stops);
 $initialFare     = segment_fare((float) $s['fare'], $s, $stops, $defaultBoarding, $defaultDropping);
 $depTs = strtotime($s['travel_date'] . ' ' . $s['departure_time']);
+$promos = active_promo_codes((int) $s['operator_id']);
 
 $pageTitle = $s['source'] . ' → ' . $s['destination'];
 $passengerShell = true;
@@ -98,18 +99,22 @@ require __DIR__ . '/includes/header.php';
                   data-total-mins="<?= max(1, (int) $s['estimated_duration_min']) ?>"
                   data-stop-mins="<?= e(json_encode($pointMinutes)) ?>"
                   data-points="<?= e(json_encode($points)) ?>"
+                  data-promos="<?= e(json_encode($promos)) ?>"
+                  data-used-promos="<?= e(json_encode(passenger_used_promo_codes())) ?>"
                   data-max="<?= $maxSeats ?>">
                 <?= csrf_field() ?>
                 <input type="hidden" name="schedule_id" value="<?= (int) $s['id'] ?>">
+                <input type="hidden" name="promo_code" id="promo_code_hidden" value="">
                 <div class="grid grid-2">
+                    <?php $seatMeta = vehicle_seat_layout_meta((string) ($s['bus_type'] ?? 'Standard')); ?>
                     <div>
                         <div class="seat-legend"><span class="l-avail">Available</span><span class="l-sel">Selected</span><span class="l-taken">Unavailable</span></div>
-                        <div class="bus-shell" role="group" aria-label="Seat layout">
-                            <div class="bus-front"><span>Door</span><span>🛞 Driver</span></div>
-                            <div class="seat-grid">
+                        <div class="bus-shell" role="group" aria-label="Seat layout" style="max-width:<?= e($seatMeta['max_width']) ?>">
+                            <div class="bus-front"><span><?= $seatMeta['mode'] === 'jeep' ? 'Front Cabin' : 'Door' ?></span><span>🛞 Driver</span></div>
+                            <div class="seat-grid" style="grid-template-columns:<?= e($seatMeta['grid_css']) ?>">
                                 <?php foreach ($seats as $st):
                                     $col = (int) $st['seat_col'];
-                                    $gridCol = $col <= 2 ? $col : $col + 1;
+                                    $gridCol = seat_grid_col($col, $seatMeta);
                                     $taken = (int) $st['taken'] > 0; ?>
                                     <label class="seat" style="grid-column:<?= $gridCol ?>;grid-row:<?= (int) $st['seat_row'] ?>" title="Seat <?= e($st['seat_number']) ?><?= $taken ? ' (unavailable)' : '' ?>">
                                         <input type="checkbox" name="seat_ids[]" value="<?= (int) $st['id'] ?>" data-label="<?= e($st['seat_number']) ?>" <?= ($taken || $departed) ? 'disabled' : '' ?> aria-label="Seat <?= e($st['seat_number']) ?><?= $taken ? ' unavailable' : '' ?>">
@@ -123,7 +128,9 @@ require __DIR__ . '/includes/header.php';
                         <div class="summary-box">
                             <div><strong>Selected:</strong> <span data-selected-seats>None selected</span></div>
                             <div><strong>Per seat:</strong> <span data-per-seat><?= e(npr($initialFare)) ?></span></div>
-                            <div><strong>Total:</strong> <span data-total>Rs. 0</span></div>
+                            <div data-subtotal-row style="display:none"><strong>Subtotal:</strong> <span data-subtotal>Rs. 0</span></div>
+                            <div data-discount-row style="display:none;color:#15803d"><strong>Promo (<span data-discount-tag></span>):</strong> <span data-discount>- Rs. 0</span></div>
+                            <div><strong>Total Payable:</strong> <span data-total style="font-weight:800;color:var(--brand-dark)">Rs. 0</span></div>
                             <div class="hint" data-segment-hint><?= $free ?> of <?= count($seats) ?> seats available · max <?= $maxSeats ?> per request</div>
                         </div>
 
@@ -159,7 +166,25 @@ require __DIR__ . '/includes/header.php';
                                     </select>
                                 </div>
                             </div>
-                            <button class="btn btn-primary btn-block" type="submit" data-submit <?= ($departed || !$free) ? 'disabled' : '' ?>>Continue to Payment →</button>
+
+                            <style>
+                            .promo-box { background:#f6fbf8; border:1px dashed #b9d9c8; border-radius:14px; padding:12px 14px; }
+                            .promo-row { display:flex; gap:8px; align-items:center; }
+                            .promo-row input { flex:1; text-transform:uppercase; font-family:ui-monospace,monospace; font-weight:700; letter-spacing:.04em; border-radius:10px; }
+                            </style>
+                            <div class="promo-box">
+                                <label for="promo_code_input" style="display:block;font-size:.78rem;font-weight:700;color:#154a36;margin-bottom:6px">
+                                    <i class="fa-solid fa-tags"></i> Have a Promo Code?
+                                </label>
+                                <div class="promo-row">
+                                    <input type="text" id="promo_code_input" placeholder="Enter promo code" maxlength="40" autocomplete="off">
+                                    <button type="button" id="promo_apply_btn" class="btn btn-sm btn-primary" style="border-radius:10px;padding:8px 14px">Apply</button>
+                                    <button type="button" id="promo_remove_btn" class="btn btn-sm" style="display:none;border-radius:10px;padding:8px 10px;color:#b91c1c" title="Remove promo">&times;</button>
+                                </div>
+                                <div id="promo_msg" style="display:none;font-size:.79rem;font-weight:600;margin-top:6px"></div>
+                            </div>
+
+                            <button class="btn btn-primary btn-block" type="submit" data-submit <?= ($departed || !$free) ? 'disabled' : '' ?>><?= $departed ? 'Booking Closed (Vehicle Departed)' : 'Continue to Payment →' ?></button>
                             <p class="hint">Your seats are held for <?= $holdMins ?> minutes while you complete payment or await operator approval.</p>
                         <?php endif; ?>
                     </div>
@@ -169,14 +194,41 @@ require __DIR__ . '/includes/header.php';
     </div>
 
     <aside>
+        <style>
+        .timeline li { transition: opacity .2s ease; }
+        .timeline li.tl-outside { opacity: .42; }
+        .timeline li.tl-board::before { background: var(--brand) !important; border-color: var(--brand) !important; box-shadow: 0 0 0 4px rgba(15, 92, 66, .18); }
+        .timeline li.tl-drop::before  { background: #d97706 !important; border-color: #d97706 !important; box-shadow: 0 0 0 4px rgba(217, 119, 6, .2); }
+        .timeline li.tl-active::before { border-color: var(--brand); }
+        .tl-pill {
+            display: inline-block;
+            font-size: .68rem;
+            font-weight: 700;
+            padding: 1px 7px;
+            border-radius: 999px;
+            margin-left: 6px;
+            vertical-align: middle;
+        }
+        .tl-pill-board { background: #e6f7ee; color: #0f5c42; }
+        .tl-pill-drop  { background: #fef3c7; color: #b45309; }
+        </style>
         <section class="card">
             <h2>Route &amp; stops</h2>
-            <ul class="timeline">
-                <li><strong><?= e($s['source']) ?></strong><br><small><?= e(fmt_time($s['departure_time'])) ?> · start</small></li>
+            <ul class="timeline" data-route-timeline>
+                <li data-stop-name="<?= e($s['source']) ?>">
+                    <strong><?= e($s['source']) ?></strong><span class="tl-badge-slot"></span><br>
+                    <small><?= e(fmt_time($s['departure_time'])) ?> · start</small>
+                </li>
                 <?php foreach ($stops as $st): ?>
-                    <li><?= e($st['stop_name']) ?><br><small>~<?= e(date('g:i A', $depTs + (int) $st['minutes_from_start'] * 60)) ?></small></li>
+                    <li data-stop-name="<?= e($st['stop_name']) ?>">
+                        <strong><?= e($st['stop_name']) ?></strong><span class="tl-badge-slot"></span><br>
+                        <small>~<?= e(date('g:i A', $depTs + (int) $st['minutes_from_start'] * 60)) ?></small>
+                    </li>
                 <?php endforeach; ?>
-                <li class="end"><strong><?= e($s['destination']) ?></strong><br><small>~<?= e(fmt_time($s['arrival_time'])) ?> · estimated arrival</small></li>
+                <li class="end" data-stop-name="<?= e($s['destination']) ?>">
+                    <strong><?= e($s['destination']) ?></strong><span class="tl-badge-slot"></span><br>
+                    <small>~<?= e(fmt_time($s['arrival_time'])) ?> · estimated arrival</small>
+                </li>
             </ul>
             <p class="hint">Times after departure are estimates and may vary with road and weather conditions.</p>
         </section>

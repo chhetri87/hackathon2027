@@ -62,7 +62,7 @@ if ($operatorShell) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e(isset($pageTitle) ? $pageTitle . ' · ' . $siteName : $siteName) ?></title>
-<meta name="description" content="<?= e($siteName) ?> – find buses, request seats and get digital tickets for rural routes in Nepal.">
+<meta name="description" content="<?= e($siteName) ?> – find vehicles, request seats and get digital tickets for rural routes in Nepal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,600;1,8..60,600&display=swap" rel="stylesheet">
@@ -90,13 +90,21 @@ if ($operatorShell) {
             <?php if ($adminShell): ?>
                 <div class="side-group">Dashboard</div>
                 <a href="<?= e(url('admin/index.php')) ?>" title="Overview"<?= $navActive('/admin/index.php') ?>><span class="side-ic"><i class="fa-solid fa-table-cells-large"></i></span> <span class="side-lbl">Overview</span></a>
-                <a href="<?= e(url('admin/bookings.php')) ?>" title="Bookings"<?= $navActive('/admin/bookings.php') ?>><span class="side-ic"><i class="fa-solid fa-ticket"></i></span> <span class="side-lbl">Bookings</span></a>
-                <a href="<?= e(url('admin/routes.php')) ?>" title="Routes"<?= $navActive('/admin/routes.php') ?>><span class="side-ic"><i class="fa-solid fa-route"></i></span> <span class="side-lbl">Routes</span></a>
 
                 <div class="side-group">Management</div>
                 <a href="<?= e(url('admin/users.php')) ?>" title="Users"<?= $navActive('/admin/users.php') ?>><span class="side-ic"><i class="fa-solid fa-users"></i></span> <span class="side-lbl">Users</span></a>
-                <a href="<?= e(url('admin/operators.php')) ?>" title="Operators"<?= $navActive('/admin/operators.php') ?>>
-                    <span class="side-ic"><i class="fa-solid fa-bus"></i></span> <span class="side-lbl">Operators</span><?php if ($pendingOpsBadge): ?><span class="side-badge"><?= $pendingOpsBadge ?></span><?php endif; ?>
+                <a href="<?= e(url('admin/operators.php')) ?>" title="Operator Approvals"<?= $navActive('/admin/operators.php') ?>>
+                    <span class="side-ic"><i class="fa-solid fa-user-check"></i></span> <span class="side-lbl">Operator Approvals</span><?php if ($pendingOpsBadge): ?><span class="side-badge"><?= $pendingOpsBadge ?></span><?php endif; ?>
+                </a>
+                <?php
+                $pendingPkgBadge = 0;
+                try {
+                    ensure_vehicle_subscription_schema();
+                    $pendingPkgBadge = (int) db_val("SELECT COUNT(*) FROM operator_vehicle_subscriptions WHERE payment_status = 'paid' AND approval_status = 'pending'");
+                } catch (Throwable $ignored) {}
+                ?>
+                <a href="<?= e(url('admin/packages.php')) ?>" title="Vehicle Packages"<?= $navActive('/admin/packages.php') ?>>
+                    <span class="side-ic"><i class="fa-solid fa-crown"></i></span> <span class="side-lbl">Vehicle Packages</span><?php if ($pendingPkgBadge): ?><span class="side-badge"><?= $pendingPkgBadge ?></span><?php endif; ?>
                 </a>
                 <a href="<?= e(url('admin/complaints.php')) ?>" title="Complaints"<?= $navActive('/admin/complaints.php') ?>>
                     <span class="side-ic"><i class="fa-solid fa-headset"></i></span> <span class="side-lbl">Complaints</span><?php if ($openCompBadge): ?><span class="side-badge"><?= $openCompBadge ?></span><?php endif; ?>
@@ -106,7 +114,6 @@ if ($operatorShell) {
                 </a>
 
                 <div class="side-group">System</div>
-                <a href="<?= e(url('admin/audit.php')) ?>" title="Audit Log"<?= $navActive('/admin/audit.php') ?>><span class="side-ic"><i class="fa-solid fa-clock-rotate-left"></i></span> <span class="side-lbl">Audit Log</span></a>
                 <a href="<?= e(url('admin/settings.php')) ?>" title="Settings"<?= $navActive('/admin/settings.php') ?>><span class="side-ic"><i class="fa-solid fa-gear"></i></span> <span class="side-lbl">Settings</span></a>
             <?php elseif ($operatorShell): ?>
                 <div class="side-group">Dashboard</div>
@@ -118,8 +125,9 @@ if ($operatorShell) {
 
                 <div class="side-group">Fleet &amp; Routes</div>
                 <a href="<?= e(url('operator/schedules.php')) ?>" title="Schedules & Fares"<?= $navActive('/operator/schedules.php') || $navActive('/operator/manifest.php') ? ' class="active"' : '' ?>><span class="side-ic"><i class="fa-regular fa-calendar-days"></i></span> <span class="side-lbl">Schedules &amp; Fares</span></a>
-                <a href="<?= e(url('operator/buses.php')) ?>" title="Buses & Seats"<?= $navActive('/operator/buses.php') ?>><span class="side-ic"><i class="fa-solid fa-bus"></i></span> <span class="side-lbl">Buses &amp; Seats</span></a>
-                <a href="<?= e(url('operator/routes.php')) ?>" title="Routes & Stops"<?= $navActive('/operator/routes.php') ?>><span class="side-ic"><i class="fa-solid fa-route"></i></span> <span class="side-lbl">Routes &amp; Stops</span></a>
+                <a href="<?= e(url('operator/buses.php')) ?>" title="Vehicles & Routes"<?= $navActive('/operator/buses.php') || $navActive('/operator/routes.php') ? ' class="active"' : '' ?>><span class="side-ic"><i class="fa-solid fa-bus"></i></span> <span class="side-lbl">Vehicles &amp; Routes</span></a>
+                <a href="<?= e(url('operator/rentals.php')) ?>" title="Rental Services"<?= $navActive('/operator/rentals.php') ?>><span class="side-ic"><i class="fa-solid fa-key"></i></span> <span class="side-lbl">Rental Services</span></a>
+                <a href="<?= e(url('operator/promos.php')) ?>" title="Offers & Promos"<?= $navActive('/operator/promos.php') ?>><span class="side-ic"><i class="fa-solid fa-tags"></i></span> <span class="side-lbl">Offers &amp; Promos</span></a>
 
                 <div class="side-group">Support &amp; Account</div>
                 <a href="<?= e(url('operator/tracking.php')) ?>" title="Live Tracking"<?= $navActive('/operator/tracking.php') ?>><span class="side-ic"><i class="fa-solid fa-location-dot"></i></span> <span class="side-lbl">Live Tracking</span></a>
@@ -127,27 +135,18 @@ if ($operatorShell) {
                 <a href="<?= e(url('operator/complaints.php')) ?>" title="Complaints"<?= $navActive('/operator/complaints.php') ?>>
                     <span class="side-ic"><i class="fa-solid fa-headset"></i></span> <span class="side-lbl">Complaints</span><?php if ($opCompBadge): ?><span class="side-badge"><?= $opCompBadge ?></span><?php endif; ?>
                 </a>
-                <a href="<?= e(url('notifications.php')) ?>" title="Alerts"<?= $navActive('/notifications.php') ?>>
-                    <span class="side-ic"><i class="fa-regular fa-bell"></i></span> <span class="side-lbl">Alerts</span><?php if ($unread): ?><span class="side-badge"><?= $unread ?></span><?php endif; ?>
-                </a>
-                <a href="<?= e(url('operator/profile.php')) ?>" title="Profile & Policy"<?= $navActive('/operator/profile.php') ?>><span class="side-ic"><i class="fa-regular fa-user"></i></span> <span class="side-lbl">Profile &amp; Policy</span></a>
             <?php else: ?>
                 <div class="side-group">Travel</div>
                 <a href="<?= e(url('dashboard.php')) ?>" title="Dashboard"<?= $navActive('/dashboard.php') ?>><span class="side-ic"><i class="fa-solid fa-table-cells-large"></i></span> <span class="side-lbl">Dashboard</span></a>
-                <a href="<?= e(url('search.php')) ?>" title="Search Buses"<?= $navActive('/search.php') ?>><span class="side-ic"><i class="fa-solid fa-magnifying-glass"></i></span> <span class="side-lbl">Search Buses</span></a>
+                <a href="<?= e(url('search.php')) ?>" title="Search Vehicles"<?= $navActive('/search.php') ?>><span class="side-ic"><i class="fa-solid fa-magnifying-glass"></i></span> <span class="side-lbl">Search Vehicles</span></a>
                 <a href="<?= e(url('my_bookings.php')) ?>" title="My Bookings"<?= $navActive('/my_bookings.php') || $navActive('/booking.php') || $navActive('/ticket.php') ? ' class="active"' : '' ?>><span class="side-ic"><i class="fa-solid fa-ticket"></i></span> <span class="side-lbl">My Bookings</span></a>
                 <a href="<?= e(url('tracking.php')) ?>" title="Live Tracking"<?= $navActive('/tracking.php') ?>><span class="side-ic"><i class="fa-solid fa-location-dot"></i></span> <span class="side-lbl">Live Tracking</span></a>
+                <a href="<?= e(url('rentals.php')) ?>" title="Rental Services"<?= $navActive('/rentals.php') ?>><span class="side-ic"><i class="fa-solid fa-key"></i></span> <span class="side-lbl">Rental Services</span></a>
 
                 <div class="side-group">Support &amp; Community</div>
                 <a href="<?= e(url('lost_found.php')) ?>" title="Lost & Found"<?= $navActive('/lost_found.php') ?>><span class="side-ic"><i class="fa-solid fa-suitcase"></i></span> <span class="side-lbl">Lost &amp; Found</span></a>
                 <a href="<?= e(url('complaints.php')) ?>" title="Complaints"<?= $navActive('/complaints.php') ?>><span class="side-ic"><i class="fa-solid fa-headset"></i></span> <span class="side-lbl">Complaints</span></a>
                 <a href="<?= e(url('reviews.php')) ?>" title="Reviews & Ratings"<?= $navActive('/reviews.php') ?>><span class="side-ic"><i class="fa-solid fa-star"></i></span> <span class="side-lbl">Reviews &amp; Ratings</span></a>
-
-                <div class="side-group">Account</div>
-                <a href="<?= e(url('notifications.php')) ?>" title="Alerts"<?= $navActive('/notifications.php') ?>>
-                    <span class="side-ic"><i class="fa-regular fa-bell"></i></span> <span class="side-lbl">Alerts</span><?php if ($unread): ?><span class="side-badge"><?= $unread ?></span><?php endif; ?>
-                </a>
-                <a href="<?= e(url('profile.php')) ?>" title="Profile"<?= $navActive('/profile.php') ?>><span class="side-ic"><i class="fa-regular fa-user"></i></span> <span class="side-lbl">Profile</span></a>
             <?php endif; ?>
             <form method="post" action="<?= e(url('logout.php')) ?>" style="margin-top:auto;padding-top:12px">
                 <?= csrf_field() ?>
@@ -163,26 +162,23 @@ if ($operatorShell) {
             </div>
             <div class="topbar-right">
                 <?php if ($adminShell): ?>
-                    <form class="topbar-search" method="get" action="<?= e(url('admin/bookings.php')) ?>">
+                    <form class="topbar-search" method="get" action="<?= e(url('admin/users.php')) ?>">
                         <i class="fa-solid fa-magnifying-glass"></i>
-                        <input type="text" name="status" placeholder="Jump to bookings (pending, approved...)" aria-label="Quick jump">
+                        <input type="text" name="q" placeholder="Search platform users..." aria-label="Search users">
                     </form>
-                <?php elseif ($operatorShell): ?>
-                    <form class="topbar-search" method="get" action="<?= e(url('operator/verify.php')) ?>">
-                        <i class="fa-solid fa-qrcode"></i>
-                        <input type="text" name="ref" placeholder="Verify ticket reference (e.g. GG-...)..." aria-label="Verify ticket">
-                    </form>
-                <?php else: ?>
+                <?php elseif (!$operatorShell): ?>
                     <form class="topbar-search" method="get" action="<?= e(url('search.php')) ?>">
                         <i class="fa-solid fa-magnifying-glass"></i>
-                        <input type="text" name="from" placeholder="Search buses by source (e.g. Dhading)..." value="<?= e(input('from')) ?>" aria-label="Search by source">
+                        <input type="text" name="from" placeholder="Search vehicles by source (e.g. Dhading)..." value="<?= e(input('from')) ?>" aria-label="Search by source">
                     </form>
                 <?php endif; ?>
-                <a class="topbar-icon-btn" href="<?= e(url('index.php')) ?>" title="Visit site" aria-label="Visit site"><i class="fa-solid fa-globe"></i></a>
                 <a class="topbar-icon-btn bell-link" href="<?= e(url('notifications.php')) ?>" aria-label="Notifications">
                     <i class="fa-regular fa-bell"></i><?php if ($unread): ?><span class="bell-count"><?= $unread ?></span><?php endif; ?>
                 </a>
-                <a class="user-chip" href="<?= e(url($adminShell ? 'admin/settings.php' : ($operatorShell ? 'operator/profile.php' : 'profile.php'))) ?>">
+                <a class="topbar-icon-btn" href="<?= e(url($adminShell ? 'admin/settings.php' : ($operatorShell ? 'operator/profile.php' : 'profile.php'))) ?>" title="Profile" aria-label="Profile">
+                    <i class="fa-regular fa-user"></i>
+                </a>
+                <div class="user-chip" style="cursor:default">
                     <?php if (!empty($user['avatar'])): ?>
                         <img class="user-avatar-img" src="<?= e(url($user['avatar'])) ?>" alt="<?= e($user['full_name']) ?>">
                     <?php else: ?>
@@ -192,7 +188,7 @@ if ($operatorShell) {
                         <strong><?= e($user['full_name']) ?></strong>
                         <small><?= $adminShell ? 'SuperAdmin' : ($operatorShell ? 'Yatayat Operator' : 'Passenger') ?></small>
                     </span>
-                </a>
+                </div>
             </div>
         </header>
         <main class="app-content">

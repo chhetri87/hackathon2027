@@ -5,6 +5,12 @@ if (current_user()) {
     redirect('index.php');
 }
 
+// Preserve safe internal ?next= redirect (e.g. login.php?next=rentals.php)
+$nextParam = trim((string) ($_GET['next'] ?? ''));
+if ($nextParam !== '' && preg_match('/^[a-zA-Z0-9_\/-]+\.php(\?[a-zA-Z0-9_=&%-]*)?$/', $nextParam)) {
+    $_SESSION['after_login'] = url($nextParam);
+}
+
 $email = '';
 if (is_post()) {
     csrf_verify();
@@ -35,6 +41,9 @@ if (is_post()) {
                 unset($_SESSION['after_login']);
                 flash('success', 'Welcome back, ' . $user['full_name'] . '!');
                 if ($user['role'] === 'operator') {
+                    if ($after && str_contains($after, 'rentals.php')) {
+                        redirect('operator/rentals.php');
+                    }
                     redirect('operator/index.php');
                 } elseif ($user['role'] === 'admin') {
                     redirect('admin/index.php');

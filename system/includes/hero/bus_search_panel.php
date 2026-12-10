@@ -11,9 +11,10 @@ sort($allPlaces, SORT_NATURAL | SORT_FLAG_CASE);
 ?>
 <form class="gg-search-panel" method="get" action="<?= e(url('search.php')) ?>" id="find-bus">
     <div class="gg-search-field">
-        <span class="gg-search-ic" aria-hidden="true">
+        <button type="button" class="gg-search-ic" style="border:0;background:transparent;padding:0;cursor:pointer" title="Pick Source on Map" aria-label="Pick Source on Map"
+                onclick="GantabyaGeoapify.openPicker({apiKey:<?= e(json_encode((string) setting('geoapify_api_key', ''))) ?>,mapStyle:<?= e(json_encode((string) setting('geoapify_map_style', 'osm-bright'))) ?>,fromInput:'#gg-from',toInput:'#gg-to',startMode:'A'})">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-        </span>
+        </button>
         <div class="gg-search-body">
             <label for="gg-from">From</label>
             <input type="text" id="gg-from" name="from" list="gg-places" placeholder="Dhading Besi" autocomplete="off">
@@ -25,9 +26,10 @@ sort($allPlaces, SORT_NATURAL | SORT_FLAG_CASE);
     </button>
 
     <div class="gg-search-field">
-        <span class="gg-search-ic" aria-hidden="true">
+        <button type="button" class="gg-search-ic" style="border:0;background:transparent;padding:0;cursor:pointer" title="Pick Destination on Map" aria-label="Pick Destination on Map"
+                onclick="GantabyaGeoapify.openPicker({apiKey:<?= e(json_encode((string) setting('geoapify_api_key', ''))) ?>,mapStyle:<?= e(json_encode((string) setting('geoapify_map_style', 'osm-bright'))) ?>,fromInput:'#gg-from',toInput:'#gg-to',startMode:'B'})">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-        </span>
+        </button>
         <div class="gg-search-body">
             <label for="gg-to">To</label>
             <input type="text" id="gg-to" name="to" list="gg-places" placeholder="Kathmandu" autocomplete="off">
@@ -46,10 +48,15 @@ sort($allPlaces, SORT_NATURAL | SORT_FLAG_CASE);
 
     <button class="gg-search-btn" type="submit">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        Search Buses
+        Search Vehicles
     </button>
 
     <datalist id="gg-places">
         <?php foreach ($allPlaces as $pl): ?><option value="<?= e($pl) ?>"><?php endforeach; ?>
     </datalist>
 </form>
+<?php if (empty($GLOBALS['__gg_geoapify_assets'])): $GLOBALS['__gg_geoapify_assets'] = true; ?>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    <script src="<?= e(url('assets/js/geoapify-route.js')) ?>"></script>
+<?php endif; ?>
