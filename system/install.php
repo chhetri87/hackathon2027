@@ -1,6 +1,6 @@
 <?php
 /**
- * GaunGadi installer: creates the database, tables and clearly-labelled demo data.
+ * Gantabya installer: creates the database, tables and clearly-labelled demo data.
  * Only accessible from the local machine. Re-running it RESETS all data.
  */
 declare(strict_types=1);
@@ -107,20 +107,20 @@ function seed_demo_data(): void
 {
     $policy = 'Demo policy: cancellation requests are accepted up to 6 hours before departure. Payment is collected at the counter or on the bus.';
 
-    $admin = add_user('Platform Admin', 'admin@gaungadi.test', '9800000000', 'Admin@123', 'admin');
+    $admin = add_user('Platform Admin', 'admin@gantabya.test', '9800000000', 'Admin@123', 'admin');
 
-    $uMountain = add_user('Mountain Express Desk', 'mountain@gaungadi.test', '9801111111', 'Operator@123', 'operator');
-    $uGreen    = add_user('Green Valley Desk', 'greenvalley@gaungadi.test', '9802222222', 'Operator@123', 'operator');
-    $uSunrise  = add_user('Sunrise Bus Desk', 'sunrise@gaungadi.test', '9803333333', 'Operator@123', 'operator');
-    $uHimal    = add_user('Himal Yatayat Desk', 'himal@gaungadi.test', '9804444444', 'Operator@123', 'operator');
+    $uMountain = add_user('Mountain Express Desk', 'mountain@gantabya.test', '9801111111', 'Operator@123', 'operator');
+    $uGreen    = add_user('Green Valley Desk', 'greenvalley@gantabya.test', '9802222222', 'Operator@123', 'operator');
+    $uSunrise  = add_user('Sunrise Bus Desk', 'sunrise@gantabya.test', '9803333333', 'Operator@123', 'operator');
+    $uHimal    = add_user('Himal Yatayat Desk', 'himal@gantabya.test', '9804444444', 'Operator@123', 'operator');
 
     $opMountain = add_operator($uMountain, 'Mountain Express (Demo)', 'DEMO-REG-1001', '9801111111', 'Dhading Besi, Dhading', 'approved', $policy);
     $opGreen    = add_operator($uGreen, 'Green Valley Yatayat (Demo)', 'DEMO-REG-1002', '9802222222', 'Dhading Besi, Dhading', 'approved', $policy);
     $opSunrise  = add_operator($uSunrise, 'Sunrise Bus Sewa (Demo)', 'DEMO-REG-1003', '9803333333', 'Kalanki, Kathmandu', 'approved', $policy);
     add_operator($uHimal, 'Himal Yatayat (Demo applicant)', 'DEMO-REG-1004', '9804444444', 'Gorkha Bazaar, Gorkha', 'pending', $policy);
 
-    $ram  = add_user('Ram Shrestha', 'ram@gaungadi.test', '9811111111', 'Passenger@123', 'passenger');
-    $sita = add_user('Sita Gurung', 'sita@gaungadi.test', '9812222222', 'Passenger@123', 'passenger');
+    $ram  = add_user('Ram Shrestha', 'ram@gantabya.test', '9811111111', 'Passenger@123', 'passenger');
+    $sita = add_user('Sita Gurung', 'sita@gantabya.test', '9812222222', 'Passenger@123', 'passenger');
 
     $busM1 = add_bus($opMountain, 'Mountain Express 1', 'BA 2 KHA 1234', 32, 'Standard', 'Luggage carrier, Phone charging');
     $busM2 = add_bus($opMountain, 'Mountain Express 2', 'BA 2 KHA 5678', 28, 'Standard', 'Luggage carrier');
@@ -205,20 +205,20 @@ if (is_post() || PHP_SAPI === 'cli') {
         <table class="table">
             <thead><tr><th>Role</th><th>Email</th><th>Password</th></tr></thead>
             <tbody>
-                <tr><td>SuperAdmin</td><td>admin@gaungadi.test</td><td>Admin@123</td></tr>
-                <tr><td>Operator</td><td>mountain@gaungadi.test</td><td>Operator@123</td></tr>
-                <tr><td>Operator</td><td>greenvalley@gaungadi.test</td><td>Operator@123</td></tr>
-                <tr><td>Operator</td><td>sunrise@gaungadi.test</td><td>Operator@123</td></tr>
-                <tr><td>Operator (pending approval)</td><td>himal@gaungadi.test</td><td>Operator@123</td></tr>
-                <tr><td>Passenger</td><td>ram@gaungadi.test</td><td>Passenger@123</td></tr>
-                <tr><td>Passenger</td><td>sita@gaungadi.test</td><td>Passenger@123</td></tr>
+                <tr><td>SuperAdmin</td><td>admin@gantabya.test</td><td>Admin@123</td></tr>
+                <tr><td>Operator</td><td>mountain@gantabya.test</td><td>Operator@123</td></tr>
+                <tr><td>Operator</td><td>greenvalley@gantabya.test</td><td>Operator@123</td></tr>
+                <tr><td>Operator</td><td>sunrise@gantabya.test</td><td>Operator@123</td></tr>
+                <tr><td>Operator (pending approval)</td><td>himal@gantabya.test</td><td>Operator@123</td></tr>
+                <tr><td>Passenger</td><td>ram@gantabya.test</td><td>Passenger@123</td></tr>
+                <tr><td>Passenger</td><td>sita@gantabya.test</td><td>Passenger@123</td></tr>
             </tbody>
         </table>
-        <p><a class="btn btn-primary" href="<?= e(url('index.php')) ?>">Open GaunGadi →</a></p>
+        <p><a class="btn btn-primary" href="<?= e(url('index.php')) ?>">Open Gantabya →</a></p>
     <?php else: ?>
         <p>This creates the <code><?= e(DB_NAME) ?></code> database on <code><?= e(DB_HOST) ?></code> with tables and
            clearly labelled <strong>demo</strong> operators, buses, routes and schedules for the next 7 days.</p>
-        <div class="alert alert-warn"><strong>Warning:</strong> running the installer again deletes all existing GaunGadi data.</div>
+        <div class="alert alert-warn"><strong>Warning:</strong> running the installer again deletes all existing Gantabya data.</div>
         <form method="post">
             <?= csrf_field() ?>
             <button class="btn btn-primary" type="submit">Install / reset demo database</button>

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 190" fill="none">
+  <rect width="360" height="190" fill="#E9F5FD"/>
+  <polygon points="0,155 110,72 220,155" fill="#C5E2F5"/>
+  <polygon points="150,155 270,62 360,155" fill="#B2D8F2"/>
+  <path d="M0 155 Q180 128 360 155 L360 190 L0 190 Z" fill="#A7E0B5"/>
+  <!-- Traveler 1 (left, backpack) -->
+  <g transform="translate(88,48)">
+    <rect x="-12" y="42" width="22" height="50" rx="8" fill="#15803D"/>
+    <circle cx="26" cy="24" r="18" fill="#FDBA74"/>
+    <path d="M10 20 C12 4 42 4 44 22 C36 14 20 14 10 20 Z" fill="#1F2937"/>
+    <path d="M4 110 L10 52 C12 44 40 44 44 52 L50 110 Z" fill="#F59E0B"/>
+    <circle cx="20" cy="24" r="2" fill="#1F2937"/><circle cx="31" cy="24" r="2" fill="#1F2937"/>
+    <path d="M21 31 Q26 35 31 31" stroke="#9A3412" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <!-- Traveler 2 (center) -->
+  <g transform="translate(154,54)">
+    <path d="M4 22 C6 4 44 4 46 28 L48 64 L2 64 Z" fill="#1F2937"/>
+    <circle cx="25" cy="26" r="17" fill="#FDBA74"/>
+    <path d="M6 108 L12 52 C14 44 36 44 38 52 L44 108 Z" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2"/>
+    <circle cx="20" cy="26" r="2" fill="#1F2937"/><circle cx="30" cy="26" r="2" fill="#1F2937"/>
+    <path d="M21 33 Q25 37 29 33" stroke="#9A3412" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <!-- Traveler 3 (right, pointing) -->
+  <g transform="translate(212,56)">
+    <path d="M4 22 C6 4 42 4 44 26 L46 60 L2 60 Z" fill="#292524"/>
+    <circle cx="24" cy="26" r="16" fill="#FDBA74"/>
+    <path d="M6 106 L12 52 C14 44 34 44 38 52 L44 106 Z" fill="#0F7657"/>
+    <path d="M36 58 L64 42" stroke="#FDBA74" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="19" cy="26" r="2" fill="#1F2937"/><circle cx="29" cy="26" r="2" fill="#1F2937"/>
+    <path d="M20 33 Q24 37 28 33" stroke="#9A3412" stroke-width="2" stroke-linecap="round"/>
+  </g>
+</svg>

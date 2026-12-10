@@ -131,9 +131,9 @@ if ($status !== 'all') {
 $sql .= ' ORDER BY bk.created_at DESC LIMIT 100';
 $bookings = db_all($sql, $params);
 
-$pageTitle = 'Booking requests';
+$pageTitle     = 'Booking requests';
+$operatorShell = true;
 require __DIR__ . '/../includes/header.php';
-require __DIR__ . '/_nav.php';
 ?>
 <div class="row" style="margin-bottom:14px">
     <?php foreach ($allowed as $st): ?>

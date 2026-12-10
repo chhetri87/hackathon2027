@@ -1,7 +1,7 @@
--- GaunGadi database schema (MySQL / MariaDB, InnoDB, utf8mb4)
+-- Gantabya database schema (MySQL / MariaDB, InnoDB, utf8mb4)
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS audit_logs, notifications, complaint_updates, complaints, tickets,
+DROP TABLE IF EXISTS bus_locations, trips, reviews, lost_found_claims, lost_found_reports, rental_requests, contact_messages, site_settings, audit_logs, notifications, complaint_updates, complaints, tickets,
     booking_seats, bookings, schedules, route_stops, routes, seats, buses, operators, users;
 SET FOREIGN_KEY_CHECKS = 1;
 
@@ -13,6 +13,7 @@ CREATE TABLE users (
     password_hash VARCHAR(255) NOT NULL,
     role          ENUM('passenger','operator','admin') NOT NULL DEFAULT 'passenger',
     status        ENUM('active','suspended') NOT NULL DEFAULT 'active',
+    avatar        VARCHAR(255) NULL,
     created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -40,6 +41,11 @@ CREATE TABLE buses (
     capacity            SMALLINT UNSIGNED NOT NULL,
     bus_type            VARCHAR(40)  NOT NULL DEFAULT 'Standard',
     amenities           VARCHAR(255) NULL,
+    description         TEXT NULL,
+    bus_photos          TEXT NULL,
+    bus_document        VARCHAR(255) NULL,
+    driver_name         VARCHAR(120) NULL,
+    driver_photo        VARCHAR(255) NULL,
     active              TINYINT(1) NOT NULL DEFAULT 1,
     created_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_buses_operator FOREIGN KEY (operator_id) REFERENCES operators(id) ON DELETE CASCADE
@@ -102,9 +108,14 @@ CREATE TABLE bookings (
     contact_name      VARCHAR(120) NOT NULL,
     contact_phone     VARCHAR(20)  NOT NULL,
     boarding_point    VARCHAR(80)  NULL,
+    dropping_point    VARCHAR(80)  NULL,
     decision_reason   VARCHAR(255) NULL,
     decided_by        INT UNSIGNED NULL,
     decided_at        DATETIME NULL,
+    payment_method    VARCHAR(30)  NULL,
+    payment_status    ENUM('unpaid','paid') NOT NULL DEFAULT 'unpaid',
+    payment_ref       VARCHAR(40)  NULL,
+    paid_at           DATETIME NULL,
     hold_expires_at   DATETIME NOT NULL,
     created_at        DATETIME NOT NULL,
     KEY idx_book_status (status, hold_expires_at),
@@ -187,4 +198,99 @@ CREATE TABLE audit_logs (
     ip_address  VARCHAR(45) NULL,
     created_at  DATETIME NOT NULL,
     KEY idx_audit_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE site_settings (
+    setting_key   VARCHAR(60) PRIMARY KEY,
+    setting_value TEXT NULL,
+    updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE contact_messages (
+    id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    full_name  VARCHAR(120) NOT NULL,
+    email      VARCHAR(160) NOT NULL,
+    phone      VARCHAR(20)  NULL,
+    subject    VARCHAR(140) NOT NULL,
+    message    TEXT NOT NULL,
+    is_read    TINYINT(1) NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE rental_requests (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    full_name     VARCHAR(120) NOT NULL,
+    phone         VARCHAR(20)  NOT NULL,
+    vehicle_type  VARCHAR(80)  NOT NULL,
+    pickup        VARCHAR(100) NOT NULL,
+    destination   VARCHAR(100) NOT NULL,
+    travel_date   DATE NOT NULL,
+    days          TINYINT UNSIGNED NOT NULL DEFAULT 1,
+    notes         VARCHAR(500) NULL,
+    created_at    DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE lost_found_reports (
+    id               INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    reference_number VARCHAR(20) NOT NULL UNIQUE,
+    reporter_id      INT UNSIGNED NOT NULL,
+    operator_id      INT UNSIGNED NULL,
+    booking_id       INT UNSIGNED NULL,
+    report_type      ENUM('lost','found') NOT NULL,
+    item_name        VARCHAR(120) NOT NULL,
+    description      TEXT NOT NULL,
+    travel_date      DATE NULL,
+    status           ENUM('submitted','under_review','found','ready_for_claim','returned','closed') NOT NULL DEFAULT 'submitted',
+    created_at       DATETIME NOT NULL,
+    updated_at       DATETIME NOT NULL,
+    CONSTRAINT fk_lf_reporter FOREIGN KEY (reporter_id) REFERENCES users(id),
+    CONSTRAINT fk_lf_operator FOREIGN KEY (operator_id) REFERENCES operators(id) ON DELETE SET NULL,
+    CONSTRAINT fk_lf_booking  FOREIGN KEY (booking_id)  REFERENCES bookings(id)  ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE lost_found_claims (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    report_id     INT UNSIGNED NOT NULL,
+    claimant_id   INT UNSIGNED NOT NULL,
+    claim_details TEXT NOT NULL,
+    status        ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    reviewed_by   INT UNSIGNED NULL,
+    created_at    DATETIME NOT NULL,
+    CONSTRAINT fk_lfc_report   FOREIGN KEY (report_id)   REFERENCES lost_found_reports(id) ON DELETE CASCADE,
+    CONSTRAINT fk_lfc_claimant FOREIGN KEY (claimant_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE reviews (
+    id                INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    booking_id        INT UNSIGNED NOT NULL UNIQUE,
+    passenger_id      INT UNSIGNED NOT NULL,
+    operator_id       INT UNSIGNED NOT NULL,
+    rating            TINYINT UNSIGNED NOT NULL,
+    comment           TEXT NULL,
+    moderation_status ENUM('published','hidden') NOT NULL DEFAULT 'published',
+    created_at        DATETIME NOT NULL,
+    CONSTRAINT fk_rev_booking   FOREIGN KEY (booking_id)   REFERENCES bookings(id) ON DELETE CASCADE,
+    CONSTRAINT fk_rev_passenger FOREIGN KEY (passenger_id) REFERENCES users(id),
+    CONSTRAINT fk_rev_operator  FOREIGN KEY (operator_id)  REFERENCES operators(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE trips (
+    id               INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    schedule_id      INT UNSIGNED NOT NULL UNIQUE,
+    tracking_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    started_at       DATETIME NULL,
+    ended_at         DATETIME NULL,
+    CONSTRAINT fk_trip_schedule FOREIGN KEY (schedule_id) REFERENCES schedules(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE bus_locations (
+    id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    trip_id        INT UNSIGNED NOT NULL,
+    latitude       DECIMAL(10,7) NOT NULL,
+    longitude      DECIMAL(10,7) NOT NULL,
+    location_note  VARCHAR(140) NULL,
+    recorded_at    DATETIME NOT NULL,
+    source_user_id INT UNSIGNED NULL,
+    KEY idx_loc_trip (trip_id, recorded_at),
+    CONSTRAINT fk_loc_trip FOREIGN KEY (trip_id) REFERENCES trips(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

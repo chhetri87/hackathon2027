@@ -47,9 +47,9 @@ if ($complaints) {
     }
 }
 
-$pageTitle = 'Complaints';
+$pageTitle     = 'Complaints';
+$operatorShell = true;
 require __DIR__ . '/../includes/header.php';
-require __DIR__ . '/_nav.php';
 ?>
 <section class="card">
     <h2>Complaints assigned to <?= e($op['organization_name']) ?></h2>

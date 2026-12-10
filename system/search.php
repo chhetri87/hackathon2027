@@ -12,7 +12,7 @@ if (!$d || $d->format('Y-m-d') !== $date || $date < date('Y-m-d')) {
 }
 
 $results  = [];
-$searched = $from !== '' && $to !== '';
+$searched = $from !== '' || $to !== '';
 if ($searched) {
     $candidates = db_all(
         "SELECT s.id, s.travel_date, s.departure_time, s.arrival_time, s.fare, s.bus_id, s.route_id,
@@ -40,11 +40,28 @@ if ($searched) {
     foreach ($candidates as $c) {
         $stops  = $stopsByRoute[(int) $c['route_id']] ?? [];
         $points = route_points($c, $stops);
-        $iFrom  = place_index($points, $from);
-        $iTo    = place_index($points, $to);
-        if ($iFrom < 0 || $iTo < 0 || $iFrom >= $iTo) {
-            continue;
+        $last   = count($points) - 1;
+
+        if ($from !== '' && $to !== '') {
+            $iFrom = place_index($points, $from);
+            $iTo   = place_index($points, $to);
+            if ($iFrom < 0 || $iTo < 0 || $iFrom >= $iTo) {
+                continue;
+            }
+        } elseif ($from !== '') {
+            $iFrom = place_index($points, $from);
+            if ($iFrom < 0 || $iFrom >= $last) {
+                continue;
+            }
+            $iTo = $last;
+        } else {
+            $iTo = place_index($points, $to);
+            if ($iTo <= 0) {
+                continue;
+            }
+            $iFrom = 0;
         }
+
         // Minutes from the route start to the passenger's boarding point.
         $offset = 0;
         if ($iFrom > 0) {
@@ -54,15 +71,19 @@ if ($searched) {
         if ($boardTs <= time()) {
             continue; // already departed from the boarding point
         }
-        $c['board_time'] = date('H:i:s', $boardTs);
-        $c['points']     = $points;
-        $c['seats_left'] = seats_available((int) $c['id'], (int) $c['bus_id']);
-        $c['via']        = array_slice($points, 1, -1);
+        $c['board_place'] = $points[$iFrom];
+        $c['drop_place']  = $points[$iTo];
+        $c['fare']        = segment_fare((float) $c['fare'], $c, $stops, $c['board_place'], $c['drop_place']);
+        $c['board_time']  = date('H:i:s', $boardTs);
+        $c['points']      = $points;
+        $c['seats_left']  = seats_available((int) $c['id'], (int) $c['bus_id']);
+        $c['via']         = array_slice($points, 1, -1);
         $results[] = $c;
     }
 }
 
 $pageTitle = 'Search buses';
+$passengerShell = true;
 require __DIR__ . '/includes/header.php';
 ?>
 <section class="card">
@@ -71,7 +92,10 @@ require __DIR__ . '/includes/header.php';
 
 <?php if ($searched): ?>
     <div class="page-head">
-        <h1 style="font-size:1.25rem"><?= e($from) ?> → <?= e($to) ?> <span class="ne">· <?= e(fmt_date($date)) ?></span></h1>
+        <h1 style="font-size:1.25rem">
+            <?= $from !== '' ? e($from) : 'Any origin' ?> → <?= $to !== '' ? e($to) : 'Any destination' ?>
+            <span class="ne">· <?= e(fmt_date($date)) ?></span>
+        </h1>
         <div class="row">
             <a class="btn btn-sm" href="<?= e(url('search.php?from=' . urlencode($from) . '&to=' . urlencode($to) . '&date=' . date('Y-m-d', strtotime($date . ' -1 day')))) ?>" <?= $date <= date('Y-m-d') ? 'aria-disabled="true" style="pointer-events:none;opacity:.4"' : '' ?>>← Previous day</a>
             <a class="btn btn-sm" href="<?= e(url('search.php?from=' . urlencode($from) . '&to=' . urlencode($to) . '&date=' . date('Y-m-d', strtotime($date . ' +1 day')))) ?>">Next day →</a>
@@ -100,8 +124,8 @@ require __DIR__ . '/includes/header.php';
                     <span class="muted" style="font-size:.85rem;font-weight:500"><?= e(fmt_duration((int) $r['estimated_duration_min'])) ?> route</span>
                 </div>
                 <div class="stops">
-                    Boards at <strong><?= e($from) ?></strong>
-                    <?php if (mb_strtolower($from) !== mb_strtolower($r['source'])): ?>(bus starts <?= e($r['source']) ?> at <?= e(fmt_time($r['departure_time'])) ?>)<?php endif; ?>
+                    Boards at <strong><?= e($r['board_place']) ?></strong> → <strong><?= e($r['drop_place']) ?></strong>
+                    <?php if (mb_strtolower($r['board_place']) !== mb_strtolower($r['source'])): ?>(bus starts <?= e($r['source']) ?> at <?= e(fmt_time($r['departure_time'])) ?>)<?php endif; ?>
                 </div>
             </div>
             <div class="cta">
@@ -110,7 +134,7 @@ require __DIR__ . '/includes/header.php';
                     <?= (int) $r['seats_left'] ?> seat<?= $r['seats_left'] == 1 ? '' : 's' ?> left
                 </div>
                 <?php if ($r['seats_left'] > 0): ?>
-                    <a class="btn btn-primary" style="margin-top:8px" href="<?= e(url('schedule.php?id=' . $r['id'] . '&from=' . urlencode($from) . '&to=' . urlencode($to))) ?>">View seats</a>
+                    <a class="btn btn-primary" style="margin-top:8px" href="<?= e(url('schedule.php?id=' . $r['id'] . '&from=' . urlencode($r['board_place']) . '&to=' . urlencode($r['drop_place']))) ?>">View seats</a>
                 <?php else: ?>
                     <span class="badge badge-bad" style="margin-top:8px">Full</span>
                 <?php endif; ?>

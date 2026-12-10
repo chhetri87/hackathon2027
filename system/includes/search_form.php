@@ -10,15 +10,15 @@ $date   = $date ?? date('Y-m-d');
 <form class="search-form" method="get" action="<?= e(url('search.php')) ?>">
     <div class="grid">
         <div>
-            <label for="from">From <span class="ne">कहाँबाट</span></label>
-            <input type="text" id="from" name="from" list="places" required placeholder="e.g. Dhading Besi" value="<?= e($from) ?>" autocomplete="off">
+            <label for="from">From</label>
+            <input type="text" id="from" name="from" list="places" placeholder="Type any city or stop (e.g. Dhading)" value="<?= e($from) ?>" autocomplete="off">
         </div>
         <div>
-            <label for="to">To <span class="ne">कहाँसम्म</span></label>
-            <input type="text" id="to" name="to" list="places" required placeholder="e.g. Kathmandu" value="<?= e($to) ?>" autocomplete="off">
+            <label for="to">To</label>
+            <input type="text" id="to" name="to" list="places" placeholder="Type destination (optional)" value="<?= e($to) ?>" autocomplete="off">
         </div>
         <div>
-            <label for="date">Travel date <span class="ne">मिति</span></label>
+            <label for="date">Travel date</label>
             <input type="date" id="date" name="date" required min="<?= e(date('Y-m-d')) ?>" value="<?= e($date) ?>">
         </div>
         <div>

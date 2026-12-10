@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 190" fill="none">
+  <rect width="360" height="190" fill="#EDF8EE"/>
+  <path d="M0 135 Q90 95 180 125 T360 115 L360 190 L0 190 Z" fill="#A7E0B5"/>
+  <path d="M0 155 Q120 128 240 150 T360 140 L360 190 L0 190 Z" fill="#7AC98F"/>
+  <!-- Folded map -->
+  <g transform="translate(70,84)">
+    <polygon points="0,68 58,14 110,26 52,82" fill="#DCFCE7" stroke="#0F7657" stroke-width="2"/>
+    <polygon points="58,14 110,26 164,12 112,70 52,82" fill="#F0FDF4" stroke="#0F7657" stroke-width="2"/>
+    <polygon points="164,12 220,28 172,82 112,70" fill="#BBF7D0" stroke="#0F7657" stroke-width="2"/>
+    <!-- Route line on map -->
+    <path d="M30 62 C68 48 92 60 116 42 C138 26 156 54 186 44" stroke="#0F7657" stroke-width="4" stroke-linecap="round" stroke-dasharray="6 5"/>
+    <circle cx="30" cy="62" r="5" fill="#0F7657"/>
+    <circle cx="186" cy="44" r="5" fill="#F59E0B"/>
+  </g>
+  <!-- Bold red location pin -->
+  <g transform="translate(152,22)">
+    <ellipse cx="28" cy="106" rx="18" ry="6" fill="#064E3B" opacity=".2"/>
+    <path d="M28 0C12.5 0 0 12.5 0 28c0 20.5 28 52 28 52s28-31.5 28-52C56 12.5 43.5 0 28 0Z" fill="#EF4444"/>
+    <circle cx="28" cy="28" r="11" fill="#FFFFFF"/>
+  </g>
+</svg>

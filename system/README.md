@@ -1,6 +1,6 @@
-# GaunGadi — Hackathon MVP (Phase 1)
+# Gantabya — Hackathon MVP (Phase 1)
 
-PHP + MySQL implementation of the GaunGadi bus discovery, seat booking, operator dashboard, SuperAdmin oversight, and digital QR ticket platform.
+PHP + MySQL implementation of the Gantabya bus discovery, seat booking, operator dashboard, SuperAdmin oversight, and digital QR ticket platform.
 
 ## Setup (XAMPP)
 
@@ -13,10 +13,10 @@ PHP + MySQL implementation of the GaunGadi bus discovery, seat booking, operator
 
 | Role | Email | Password |
 | --- | --- | --- |
-| SuperAdmin | `admin@gaungadi.test` | `Admin@123` |
-| Yatayat Operator (approved) | `mountain@gaungadi.test` | `Operator@123` |
-| Yatayat Operator (approved) | `greenvalley@gaungadi.test` | `Operator@123` |
-| Yatayat Operator (approved) | `sunrise@gaungadi.test` | `Operator@123` |
-| Yatayat Operator (pending) | `himal@gaungadi.test` | `Operator@123` |
-| Passenger | `ram@gaungadi.test` | `Passenger@123` |
-| Passenger | `sita@gaungadi.test` | `Passenger@123` |
+| SuperAdmin | `admin@gantabya.test` | `Admin@123` |
+| Yatayat Operator (approved) | `mountain@gantabya.test` | `Operator@123` |
+| Yatayat Operator (approved) | `greenvalley@gantabya.test` | `Operator@123` |
+| Yatayat Operator (approved) | `sunrise@gantabya.test` | `Operator@123` |
+| Yatayat Operator (pending) | `himal@gantabya.test` | `Operator@123` |
+| Passenger | `ram@gantabya.test` | `Passenger@123` |
+| Passenger | `sita@gantabya.test` | `Passenger@123` |

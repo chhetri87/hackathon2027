@@ -29,15 +29,19 @@ $qrSvg = QrCode::svg($verifyUrl, 170);
 $seats = booking_seat_labels((int) $t['id']);
 
 $pageTitle = 'Ticket ' . $t['booking_reference'];
+$passengerShell = true;
 require __DIR__ . '/includes/header.php';
 ?>
-<p class="no-print"><a href="<?= e(url('booking.php?ref=' . urlencode($t['booking_reference']))) ?>">← Booking details</a></p>
+<p class="no-print"><a class="btn btn-sm" href="<?= e(url('booking.php?ref=' . urlencode($t['booking_reference']))) ?>" style="text-decoration:none"><i class="fa-solid fa-arrow-left"></i> Back</a></p>
 
 <article class="ticket">
     <div class="ticket-head">
-        <div>
-            <strong style="font-size:1.15rem">🚌 GaunGadi e-Ticket</strong><br>
-            <small><?= e($t['organization_name']) ?></small>
+        <div class="row" style="gap:12px">
+            <img src="<?= e(site_logo_url()) ?>" alt="<?= e(setting('site_name', APP_NAME)) ?>" style="height:38px;width:auto;max-width:150px;object-fit:contain;background:rgba(255,255,255,.95);padding:4px 10px;border-radius:8px;display:block">
+            <div>
+                <strong style="font-size:1.05rem">e-Ticket</strong><br>
+                <small><?= e($t['organization_name']) ?></small>
+            </div>
         </div>
         <div style="text-align:right">
             <small>Reference</small><br>
@@ -48,12 +52,13 @@ require __DIR__ . '/includes/header.php';
         <dl>
             <dt>Route</dt><dd><?= e($t['source']) ?> → <?= e($t['destination']) ?></dd>
             <dt>Boarding</dt><dd><?= e($t['boarding_point'] ?: $t['source']) ?></dd>
+            <dt>Dropping</dt><dd><?= e($t['dropping_point'] ?: $t['destination']) ?></dd>
             <dt>Date</dt><dd><?= e(fmt_date($t['travel_date'])) ?></dd>
             <dt>Departure</dt><dd><?= e(fmt_time($t['departure_time'])) ?> from <?= e($t['source']) ?></dd>
             <dt>Bus</dt><dd><?= e($t['bus_name']) ?> · <?= e($t['registration_number']) ?></dd>
             <dt>Seat(s)</dt><dd style="font-size:1.2rem"><?= e($seats) ?></dd>
             <dt>Passenger</dt><dd><?= e($t['contact_name']) ?></dd>
-            <dt>Fare</dt><dd><?= e(npr($t['total_fare'])) ?> <span class="hint">(pay operator)</span></dd>
+            <dt>Fare</dt><dd><?= e(npr($t['total_fare'])) ?> <span class="hint">(<?= ($t['payment_status'] ?? 'unpaid') === 'paid' ? 'Paid via ' . e(strtoupper((string) ($t['payment_method'] ?? 'online'))) : 'Pay operator' ?>)</span></dd>
             <dt>Status</dt><dd><?= status_badge($t['ticket_status'] === 'valid' ? $t['status'] : $t['ticket_status']) ?></dd>
         </dl>
         <div class="qr">

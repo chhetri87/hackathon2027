@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 130" preserveAspectRatio="none" fill="none">
+  <path d="M0 130 L0 88 Q120 48 260 80 T560 72 T920 82 T1260 66 L1440 82 L1440 130 Z" fill="#D4EDE4" opacity=".6"/>
+  <path d="M0 130 L0 100 Q180 68 380 96 T820 90 T1200 98 L1440 86 L1440 130 Z" fill="#B3DFD0" opacity=".65"/>
+  <!-- Left pagoda cluster -->
+  <g fill="#1F7A61" opacity=".45">
+    <polygon points="150,122 180,96 210,122"/>
+    <polygon points="158,104 180,82 202,104"/>
+    <polygon points="166,88 180,70 194,88"/>
+    <rect x="178" y="56" width="4" height="16"/>
+    <polygon points="240,126 266,104 292,126"/>
+    <polygon points="248,110 266,92 284,110"/>
+    <rect x="264" y="80" width="4" height="14"/>
+    <polygon points="340,126 364,108 388,126"/>
+    <polygon points="348,114 364,98 380,114"/>
+  </g>
+  <!-- Right pagoda cluster -->
+  <g fill="#1F7A61" opacity=".45">
+    <polygon points="1160,124 1188,100 1216,124"/>
+    <polygon points="1168,106 1188,86 1208,106"/>
+    <rect x="1186" y="72" width="4" height="16"/>
+    <polygon points="1250,126 1278,102 1306,126"/>
+    <polygon points="1258,108 1278,88 1298,108"/>
+    <polygon points="1266,94 1278,76 1290,94"/>
+    <rect x="1276" y="62" width="4" height="16"/>
+  </g>
+</svg>

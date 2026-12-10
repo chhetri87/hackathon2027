@@ -8,7 +8,7 @@ $from = mb_substr(input('from'), 0, 80);
 $to   = mb_substr(input('to'), 0, 80);
 
 $s = db_one(
-    "SELECT s.*, b.bus_name, b.bus_type, b.amenities, b.registration_number, b.capacity,
+    "SELECT s.*, b.bus_name, b.bus_type, b.amenities, b.description AS bus_description, b.bus_photos, b.registration_number, b.capacity,
             r.source, r.destination, r.estimated_duration_min,
             o.organization_name, o.cancellation_policy, o.contact_phone AS operator_phone
      FROM schedules s
@@ -36,10 +36,16 @@ $seats = db_all(
 $free = count(array_filter($seats, fn($x) => !(int) $x['taken']));
 
 $user = current_user();
-$defaultBoarding = place_index($points, $from) >= 0 ? $points[place_index($points, $from)] : $s['source'];
+$idxFrom = place_index($points, $from);
+$idxTo   = place_index($points, $to);
+$defaultBoarding = ($idxFrom >= 0 && $idxFrom < count($points) - 1) ? $points[$idxFrom] : $s['source'];
+$defaultDropping = ($idxTo > 0) ? $points[$idxTo] : $s['destination'];
+$pointMinutes    = route_point_minutes($s, $stops);
+$initialFare     = segment_fare((float) $s['fare'], $s, $stops, $defaultBoarding, $defaultDropping);
 $depTs = strtotime($s['travel_date'] . ' ' . $s['departure_time']);
 
 $pageTitle = $s['source'] . ' → ' . $s['destination'];
+$passengerShell = true;
 require __DIR__ . '/includes/header.php';
 ?>
 <p class="no-print"><a href="<?= e(url('search.php?from=' . urlencode($from ?: $s['source']) . '&to=' . urlencode($to ?: $s['destination']) . '&date=' . $s['travel_date'])) ?>">← Back to results</a></p>
@@ -52,7 +58,7 @@ require __DIR__ . '/includes/header.php';
                     <h1 style="margin-bottom:2px"><?= e($s['source']) ?> → <?= e($s['destination']) ?></h1>
                     <div class="muted"><?= e($s['organization_name']) ?> · <?= e($s['bus_name']) ?> (<?= e($s['registration_number']) ?>)</div>
                 </div>
-                <div class="price" style="font-size:1.5rem;font-weight:800;color:var(--brand-dark)"><?= e(npr($s['fare'])) ?> <span class="ne">/ seat</span></div>
+                <div class="price" style="font-size:1.5rem;font-weight:800;color:var(--brand-dark)"><span data-seat-fare><?= e(npr($initialFare)) ?></span> <span class="ne">/ seat</span></div>
             </div>
             <div class="row" style="margin-top:10px">
                 <span class="tag">📅 <?= e(fmt_date($s['travel_date'])) ?></span>
@@ -60,18 +66,39 @@ require __DIR__ . '/includes/header.php';
                 <span class="tag">⏱ ~<?= e(fmt_duration((int) $s['estimated_duration_min'])) ?></span>
                 <span class="tag">🚌 <?= e($s['bus_type']) ?></span>
             </div>
-            <?php if ($s['amenities']): ?><p class="muted" style="margin-bottom:0">Amenities: <?= e($s['amenities']) ?></p><?php endif; ?>
+            <?php if ($s['amenities']): ?><p class="muted" style="margin-bottom:6px">Amenities: <?= e($s['amenities']) ?></p><?php endif; ?>
+            <?php if (!empty($s['bus_description'])): ?><p style="margin:6px 0 0;font-size:.92rem;color:#334155"><?= e($s['bus_description']) ?></p><?php endif; ?>
+            <?php $busPhotos = !empty($s['bus_photos']) ? (json_decode($s['bus_photos'], true) ?: []) : [];
+            if ($busPhotos): ?>
+                <div class="row" style="margin-top:12px;gap:10px">
+                    <?php foreach ($busPhotos as $bp): ?>
+                        <a href="<?= e(url($bp)) ?>" target="_blank" rel="noopener">
+                            <img src="<?= e(url($bp)) ?>" alt="<?= e($s['bus_name']) ?>" style="width:116px;height:82px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block">
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
         </section>
 
         <section class="card">
-            <h2>Select seats <span class="ne">सिट छान्नुहोस्</span></h2>
+            <h2>Select seats</h2>
             <?php if ($departed): ?>
                 <div class="alert alert-warn">This bus has already departed. Booking is closed.</div>
             <?php elseif ($free === 0): ?>
                 <div class="alert alert-warn">All seats are taken or on hold for this departure.</div>
             <?php endif; ?>
 
-            <form method="post" action="<?= e(url('book.php')) ?>" data-seat-form data-fare="<?= e($s['fare']) ?>" data-max="<?= MAX_SEATS_PER_BOOKING ?>">
+            <?php
+            $maxSeats = max(1, (int) setting('max_seats_per_booking', (string) MAX_SEATS_PER_BOOKING));
+            $holdMins = max(5, (int) setting('seat_hold_minutes', (string) SEAT_HOLD_MINUTES));
+            ?>
+            <form method="post" action="<?= e(url('book.php')) ?>" data-seat-form
+                  data-fare="<?= e($initialFare) ?>"
+                  data-full-fare="<?= e($s['fare']) ?>"
+                  data-total-mins="<?= max(1, (int) $s['estimated_duration_min']) ?>"
+                  data-stop-mins="<?= e(json_encode($pointMinutes)) ?>"
+                  data-points="<?= e(json_encode($points)) ?>"
+                  data-max="<?= $maxSeats ?>">
                 <?= csrf_field() ?>
                 <input type="hidden" name="schedule_id" value="<?= (int) $s['id'] ?>">
                 <div class="grid grid-2">
@@ -95,8 +122,9 @@ require __DIR__ . '/includes/header.php';
                     <div class="stack">
                         <div class="summary-box">
                             <div><strong>Selected:</strong> <span data-selected-seats>None selected</span></div>
+                            <div><strong>Per seat:</strong> <span data-per-seat><?= e(npr($initialFare)) ?></span></div>
                             <div><strong>Total:</strong> <span data-total>Rs. 0</span></div>
-                            <div class="hint"><?= $free ?> of <?= count($seats) ?> seats available · max <?= MAX_SEATS_PER_BOOKING ?> per request</div>
+                            <div class="hint" data-segment-hint><?= $free ?> of <?= count($seats) ?> seats available · max <?= $maxSeats ?> per request</div>
                         </div>
 
                         <?php if (!$user): ?>
@@ -113,16 +141,26 @@ require __DIR__ . '/includes/header.php';
                                 <label for="contact_phone">Contact phone</label>
                                 <input type="tel" id="contact_phone" name="contact_phone" required inputmode="numeric" value="<?= e($user['phone']) ?>">
                             </div>
-                            <div class="field">
-                                <label for="boarding_point">Boarding point <span class="ne">चढ्ने ठाउँ</span></label>
-                                <select id="boarding_point" name="boarding_point">
-                                    <?php foreach (array_slice($points, 0, -1) as $p): ?>
-                                        <option <?= $p === $defaultBoarding ? 'selected' : '' ?>><?= e($p) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
+                            <div class="grid grid-2">
+                                <div class="field">
+                                    <label for="boarding_point">Boarding point</label>
+                                    <select id="boarding_point" name="boarding_point">
+                                        <?php foreach (array_slice($points, 0, -1) as $p): ?>
+                                            <option <?= $p === $defaultBoarding ? 'selected' : '' ?>><?= e($p) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="field">
+                                    <label for="dropping_point">Dropping point</label>
+                                    <select id="dropping_point" name="dropping_point">
+                                        <?php foreach (array_slice($points, 1) as $p): ?>
+                                            <option <?= $p === $defaultDropping ? 'selected' : '' ?>><?= e($p) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
                             </div>
-                            <button class="btn btn-primary btn-block" type="submit" data-submit <?= ($departed || !$free) ? 'disabled' : '' ?>>Send booking request</button>
-                            <p class="hint">Your seats are held for <?= SEAT_HOLD_MINUTES ?> minutes while the operator reviews the request. This is <strong>not</strong> a confirmed ticket until the operator approves it. Payment is made offline to the operator.</p>
+                            <button class="btn btn-primary btn-block" type="submit" data-submit <?= ($departed || !$free) ? 'disabled' : '' ?>>Continue to Payment →</button>
+                            <p class="hint">Your seats are held for <?= $holdMins ?> minutes while you complete payment or await operator approval.</p>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -132,7 +170,7 @@ require __DIR__ . '/includes/header.php';
 
     <aside>
         <section class="card">
-            <h2>Route & stops <span class="ne">रुट</span></h2>
+            <h2>Route &amp; stops</h2>
             <ul class="timeline">
                 <li><strong><?= e($s['source']) ?></strong><br><small><?= e(fmt_time($s['departure_time'])) ?> · start</small></li>
                 <?php foreach ($stops as $st): ?>

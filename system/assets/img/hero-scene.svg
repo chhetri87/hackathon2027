@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" preserveAspectRatio="xMaxYMid slice" fill="none">
+  <defs>
+    <linearGradient id="hsky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F5FBF8"/>
+      <stop offset="48%" stop-color="#DCF2F9"/>
+      <stop offset="100%" stop-color="#B8E4F7"/>
+    </linearGradient>
+    <linearGradient id="leftFade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F7FBF9" stop-opacity="1"/>
+      <stop offset="40%" stop-color="#F7FBF9" stop-opacity=".96"/>
+      <stop offset="56%" stop-color="#F7FBF9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="busBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#EA8C00"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4B5563"/>
+      <stop offset="100%" stop-color="#273240"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="500" fill="url(#hsky)"/>
+
+  <!-- Soft clouds -->
+  <g fill="#FFFFFF" opacity=".72">
+    <ellipse cx="640" cy="86" rx="70" ry="20"/>
+    <ellipse cx="685" cy="76" rx="45" ry="18"/>
+    <ellipse cx="1040" cy="70" rx="80" ry="22"/>
+    <ellipse cx="990" cy="64" rx="48" ry="16"/>
+  </g>
+
+  <!-- Distant Himalayan peaks -->
+  <polygon points="480,290 645,105 795,290" fill="#7FB5D5"/>
+  <polygon points="645,105 590,168 625,160 648,185 685,155 710,170" fill="#FFFFFF"/>
+  <polygon points="665,280 855,58 1030,280" fill="#5D9CC4"/>
+  <polygon points="855,58 785,140 830,132 862,164 904,126 936,144" fill="#FFFFFF"/>
+  <polygon points="915,270 1090,92 1220,270" fill="#4A89B3"/>
+  <polygon points="1090,92 1030,156 1068,148 1096,174 1138,144" fill="#FFFFFF"/>
+
+  <!-- Mid-ground green hills -->
+  <path d="M380 350 Q580 185 785 265 T1200 220 L1200 500 L380 500 Z" fill="#3FA675"/>
+  <path d="M440 375 Q660 225 910 290 T1200 260 L1200 500 L440 500 Z" fill="#2A8A5D"/>
+  <path d="M480 410 Q720 300 1000 345 T1200 320 L1200 500 L480 500 Z" fill="#1E734B"/>
+
+  <!-- Small rural houses on hillside -->
+  <g transform="translate(690,280)">
+    <rect x="0" y="12" width="26" height="16" fill="#FFFFFF"/>
+    <polygon points="-3,12 13,0 29,12" fill="#C2410C"/>
+    <rect x="6" y="18" width="5" height="6" fill="#334155"/>
+    <rect x="15" y="18" width="5" height="6" fill="#334155"/>
+  </g>
+  <g transform="translate(722,292)">
+    <rect x="0" y="10" width="20" height="14" fill="#F8FAFC"/>
+    <polygon points="-2,10 10,1 22,10" fill="#B91C1C"/>
+    <rect x="7" y="15" width="5" height="9" fill="#334155"/>
+  </g>
+  <g transform="translate(1105,318)">
+    <rect x="0" y="14" width="36" height="22" fill="#FFFFFF"/>
+    <polygon points="-4,14 18,0 40,14" fill="#B91C1C"/>
+    <rect x="8" y="21" width="7" height="8" fill="#334155"/>
+    <rect x="21" y="21" width="7" height="8" fill="#334155"/>
+  </g>
+
+  <!-- Trees -->
+  <g fill="#155E3D">
+    <circle cx="625" cy="340" r="22"/><circle cx="650" cy="346" r="18"/>
+    <circle cx="1065" cy="322" r="26"/><circle cx="1165" cy="312" r="28"/>
+    <circle cx="770" cy="336" r="16"/>
+  </g>
+
+  <!-- Nepal Flag -->
+  <g transform="translate(1132,202)">
+    <rect x="0" y="0" width="3" height="106" fill="#374151"/>
+    <polygon points="3,4 36,24 14,24 38,48 3,48" fill="#DC143C" stroke="#003893" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="12" cy="18" r="3" fill="#FFFFFF"/>
+    <circle cx="13" cy="37" r="4" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Winding highway -->
+  <path d="M470 500 C610 435 760 390 1200 398 L1200 500 Z" fill="url(#road)"/>
+  <path d="M510 500 C650 444 800 412 1200 422" stroke="#F8FAFC" stroke-width="4" stroke-dasharray="22 18" opacity=".85"/>
+  <path d="M560 406 C760 375 960 385 1200 392" stroke="#E2E8F0" stroke-width="5"/>
+
+  <!-- Ground shadow under bus -->
+  <ellipse cx="935" cy="436" rx="158" ry="20" fill="#0F172A" opacity=".32"/>
+
+  <!-- Modern Golden-Yellow Nepali Bus (3/4 front-left view) -->
+  <g transform="translate(778,195)">
+    <!-- Side body -->
+    <path d="M12 68 C12 45 28 32 52 28 L138 14 C150 12 162 12 174 14 L252 22 C270 24 282 38 282 56 L282 184 C282 204 268 214 248 214 L132 214 L24 196 C14 194 12 186 12 176 Z" fill="url(#busBody)" stroke="#92400E" stroke-width="2.5"/>
+    <!-- Roof highlight -->
+    <path d="M52 28 L138 14 L252 22 C264 24 272 30 276 38 L142 30 L42 42 Z" fill="#FDE68A" opacity=".7"/>
+    <!-- Front windshield -->
+    <path d="M148 36 L262 42 C270 43 274 50 274 58 L272 132 C272 140 266 144 256 144 L148 140 C140 140 136 134 136 126 L138 46 C138 40 142 36 148 36 Z" fill="#1E3A5F" stroke="#0F172A" stroke-width="2"/>
+    <!-- Windshield glare -->
+    <path d="M150 42 L205 44 L170 136 L144 135 Z" fill="#93C5FD" opacity=".28"/>
+    <!-- Side windows -->
+    <path d="M22 66 L124 48 L124 126 L22 132 Z" fill="#1E3A5F" stroke="#0F172A" stroke-width="2"/>
+    <line x1="56" y1="60" x2="56" y2="130" stroke="#0F172A" stroke-width="3"/>
+    <line x1="90" y1="54" x2="90" y2="128" stroke="#0F172A" stroke-width="3"/>
+    <!-- Door glass -->
+    <rect x="114" y="48" width="16" height="140" rx="2" fill="#1E293B" opacity=".9"/>
+    <!-- Side mirrors -->
+    <path d="M134 54 L118 54 L118 82 L126 82" stroke="#1F2937" stroke-width="4" stroke-linecap="round"/>
+    <path d="M276 58 L294 62 L294 94 L286 94" stroke="#1F2937" stroke-width="4" stroke-linecap="round"/>
+    <!-- Front grille & headlights -->
+    <rect x="150" y="160" width="112" height="18" rx="9" fill="#374151"/>
+    <ellipse cx="164" cy="169" rx="14" ry="7" fill="#FEF9C3" stroke="#92400E" stroke-width="1.5"/>
+    <ellipse cx="248" cy="169" rx="14" ry="7" fill="#FEF9C3" stroke="#92400E" stroke-width="1.5"/>
+    <rect x="188" y="186" width="38" height="12" rx="3" fill="#F8FAFC" stroke="#475569" stroke-width="1"/>
+    <!-- Front emblem -->
+    <polygon points="207,149 213,156 207,162 201,156" fill="#0B6B4F"/>
+    <!-- Wheels -->
+    <circle cx="52" cy="198" r="22" fill="#111827"/>
+    <circle cx="52" cy="198" r="11" fill="#CBD5E1"/>
+    <circle cx="118" cy="212" r="24" fill="#111827"/>
+    <circle cx="118" cy="212" r="12" fill="#CBD5E1"/>
+    <rect x="234" y="210" width="28" height="18" rx="6" fill="#111827"/>
+  </g>
+
+  <!-- Left fade so hero copy reads cleanly -->
+  <rect width="1200" height="500" fill="url(#leftFade)"/>
+</svg>

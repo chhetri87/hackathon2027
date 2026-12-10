@@ -77,9 +77,9 @@ if ($routes) {
     }
 }
 
-$pageTitle = 'Routes & stops';
+$pageTitle     = 'Routes & stops';
+$operatorShell = true;
 require __DIR__ . '/../includes/header.php';
-require __DIR__ . '/_nav.php';
 ?>
 <div class="grid grid-side">
     <section class="card">
@@ -126,11 +126,11 @@ require __DIR__ . '/_nav.php';
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="add_route">
             <div class="field">
-                <label for="source">Source <span class="ne">सुरुको ठाउँ</span></label>
+                <label for="source">Source</label>
                 <input type="text" id="source" name="source" required maxlength="80" placeholder="e.g. Dhading Besi">
             </div>
             <div class="field">
-                <label for="destination">Destination <span class="ne">गन्तव्य</span></label>
+                <label for="destination">Destination</label>
                 <input type="text" id="destination" name="destination" required maxlength="80" placeholder="e.g. Kathmandu">
             </div>
             <div class="field">

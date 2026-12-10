@@ -15,7 +15,7 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_name('gaungadi_sid');
+    session_name('gantabya_sid');
     session_set_cookie_params([
         'lifetime' => 0,
         'path'     => '/',
@@ -95,7 +95,7 @@ function db(): PDO
         $install = e(url('install.php'));
         echo '<!doctype html><meta charset="utf-8"><title>Database unavailable</title>'
            . '<div style="font-family:sans-serif;max-width:560px;margin:60px auto;padding:24px;border:1px solid #ddd;border-radius:12px">'
-           . '<h2>GaunGadi database is not ready</h2>'
+           . '<h2>Gantabya database is not ready</h2>'
            . '<p>Make sure MySQL is running in the XAMPP Control Panel, then run the '
            . '<a href="' . $install . '">installer</a> to create the database and demo data.</p>'
            . '<p style="color:#888;font-size:13px">' . e($ex->getMessage()) . '</p></div>';
@@ -137,6 +137,152 @@ function db_exec(string $sql, array $params = []): int
 function now(): string
 {
     return date('Y-m-d H:i:s');
+}
+
+/* ------------------------------------------------------------------ */
+/* Dynamic site settings (editable by SuperAdmin)                      */
+/* ------------------------------------------------------------------ */
+
+function default_site_settings(): array
+{
+    return [
+        'site_name'             => APP_NAME,
+        'site_name_ne'          => '',
+        'site_tagline'          => APP_TAGLINE,
+        'site_eyebrow'          => 'Smart Rural E-Ticketing',
+        'hero_title'            => 'Travel Smart Across Nepal',
+        'hero_subtitle'         => 'Book your bus tickets easily with ' . APP_NAME,
+        'support_email'         => 'support@gantabya.com.np',
+        'support_phone'         => '9800000000',
+        'footer_note'           => 'Hackathon MVP. Payment is collected offline by the operator. Live GPS tracking is not part of this release.',
+        'site_logo'             => 'assets/img/logo.svg',
+        'seat_hold_minutes'     => (string) SEAT_HOLD_MINUTES,
+        'max_seats_per_booking' => (string) MAX_SEATS_PER_BOOKING,
+        'demo_banner'           => DEMO_MODE ? '1' : '0',
+        'turnstile_site_key'    => '',
+        'turnstile_secret_key'  => '',
+    ];
+}
+
+function site_settings(bool $refresh = false): array
+{
+    static $cache = null;
+    if ($cache !== null && !$refresh) {
+        return $cache;
+    }
+    $defaults = default_site_settings();
+    try {
+        $rows = db_all('SELECT setting_key, setting_value FROM site_settings');
+    } catch (PDOException $ex) {
+        // Auto-create site_settings on existing databases without requiring a full reinstall.
+        try {
+            db()->exec('CREATE TABLE IF NOT EXISTS site_settings (
+                setting_key VARCHAR(60) PRIMARY KEY,
+                setting_value TEXT NULL,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+            $rows = [];
+        } catch (Throwable $ignored) {
+            return $cache = $defaults;
+        }
+    }
+    foreach ($rows as $r) {
+        if ($r['setting_value'] !== null) {
+            $defaults[$r['setting_key']] = (string) $r['setting_value'];
+        }
+    }
+    return $cache = $defaults;
+}
+
+function setting(string $key, string $fallback = ''): string
+{
+    $all = site_settings();
+    return $all[$key] ?? $fallback;
+}
+
+function save_setting(string $key, string $value): void
+{
+    db_exec(
+        'INSERT INTO site_settings (setting_key, setting_value, updated_at) VALUES (?,?,?)
+         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)',
+        [$key, $value, now()]
+    );
+}
+
+function site_logo_url(): string
+{
+    $logo = setting('site_logo', 'assets/img/logo.svg');
+    return url($logo !== '' ? $logo : 'assets/img/logo.svg');
+}
+
+function turnstile_enabled(): bool
+{
+    return trim(setting('turnstile_site_key')) !== '' && trim(setting('turnstile_secret_key')) !== '';
+}
+
+function turnstile_verify(string $token): bool
+{
+    $secret = trim(setting('turnstile_secret_key'));
+    if ($secret === '') {
+        return true;
+    }
+    if (trim($token) === '') {
+        return false;
+    }
+    $payload = http_build_query([
+        'secret'   => $secret,
+        'response' => $token,
+        'remoteip' => $_SERVER['REMOTE_ADDR'] ?? '',
+    ]);
+    $url = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+    $raw = false;
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $payload,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 8,
+            CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded'],
+        ]);
+        $raw = curl_exec($ch);
+        curl_close($ch);
+    } else {
+        $ctx = stream_context_create([
+            'http' => [
+                'method'  => 'POST',
+                'header'  => "Content-Type: application/x-www-form-urlencoded\r\n",
+                'content' => $payload,
+                'timeout' => 8,
+            ],
+        ]);
+        $raw = @file_get_contents($url, false, $ctx);
+    }
+    if (!is_string($raw)) {
+        return false;
+    }
+    $data = json_decode($raw, true);
+    return is_array($data) && !empty($data['success']);
+}
+
+function time_ago(?string $datetime): string
+{
+    if (!$datetime) {
+        return '—';
+    }
+    $diff = time() - strtotime($datetime);
+    if ($diff < 60) {
+        return 'just now';
+    }
+    if ($diff < 3600) {
+        $m = intdiv($diff, 60);
+        return $m . ' min' . ($m === 1 ? '' : 's') . ' ago';
+    }
+    if ($diff < 86400) {
+        $h = intdiv($diff, 3600);
+        return $h . ' hr' . ($h === 1 ? '' : 's') . ' ago';
+    }
+    return date('j M', strtotime($datetime));
 }
 
 /* ------------------------------------------------------------------ */
@@ -218,7 +364,14 @@ function current_user(): ?array
     if (!$uid) {
         return $user = null;
     }
-    $row = db_one('SELECT id, full_name, email, phone, role, status FROM users WHERE id = ?', [$uid]);
+    try {
+        $row = db_one('SELECT id, full_name, email, phone, role, status, avatar FROM users WHERE id = ?', [$uid]);
+    } catch (PDOException $ex) {
+        try {
+            db()->exec('ALTER TABLE users ADD COLUMN avatar VARCHAR(255) NULL AFTER status');
+        } catch (PDOException $ignored) {}
+        $row = db_one('SELECT id, full_name, email, phone, role, status, avatar FROM users WHERE id = ?', [$uid]);
+    }
     if (!$row || $row['status'] !== 'active') {
         unset($_SESSION['uid']);
         return $user = null;
@@ -423,6 +576,56 @@ function route_stops_for(int $routeId): array
     return db_all('SELECT * FROM route_stops WHERE route_id = ? ORDER BY stop_order', [$routeId]);
 }
 
+/**
+ * Returns associative map [stop_name => minutes_from_start] for all route points
+ * (source = 0, intermediate stops, destination = estimated_duration_min).
+ */
+function route_point_minutes(array $route, array $stops): array
+{
+    $points = route_points($route, $stops);
+    $total  = max(1, (int) ($route['estimated_duration_min'] ?? 60));
+    $count  = count($points);
+    $map    = [];
+    foreach ($points as $i => $name) {
+        if ($i === 0) {
+            $map[$name] = 0;
+        } elseif ($i === $count - 1) {
+            $map[$name] = $total;
+        } else {
+            $m = (int) ($stops[$i - 1]['minutes_from_start'] ?? 0);
+            $map[$name] = $m > 0 ? min($total, $m) : (int) round(($i / ($count - 1)) * $total);
+        }
+    }
+    return $map;
+}
+
+/**
+ * Calculates per-seat fare proportional to the boarding -> dropping segment.
+ * Full route returns exact $fullFare; shorter segments round cleanly to nearest Rs. 10.
+ */
+function segment_fare(float $fullFare, array $route, array $stops, string $boarding, string $dropping): float
+{
+    $points = route_points($route, $stops);
+    $iBoard = place_index($points, $boarding);
+    $iDrop  = place_index($points, $dropping);
+    if ($iBoard < 0) {
+        $iBoard = 0;
+    }
+    if ($iDrop <= $iBoard) {
+        $iDrop = count($points) - 1;
+    }
+    if ($iBoard === 0 && $iDrop === count($points) - 1) {
+        return $fullFare;
+    }
+    $mins  = route_point_minutes($route, $stops);
+    $total = max(1, (int) ($route['estimated_duration_min'] ?? 60));
+    $tA    = $mins[$points[$iBoard]] ?? 0;
+    $tB    = $mins[$points[$iDrop]] ?? $total;
+    $ratio = max(0.25, min(1.0, ($tB - $tA) / $total));
+    $calc  = round(($fullFare * $ratio) / 10) * 10;
+    return (float) min($fullFare, max(50, $calc));
+}
+
 function seats_available(int $scheduleId, int $busId): int
 {
     $total = (int) db_val('SELECT COUNT(*) FROM seats WHERE bus_id = ? AND active = 1', [$busId]);
@@ -444,9 +647,31 @@ function known_places(): array
 function place_index(array $points, string $place): int
 {
     $needle = mb_strtolower(trim($place));
+    if ($needle === '') {
+        return -1;
+    }
+    $aliases = [
+        'ktm'     => 'kathmandu',
+        'pkr'     => 'pokhara',
+        'bkt'     => 'bhaktapur',
+        'dhading' => 'dhading besi',
+    ];
+    $expanded = $aliases[$needle] ?? $needle;
+
+    // 1. Exact match first
     foreach ($points as $i => $p) {
-        if (mb_strtolower(trim($p)) === $needle) {
+        $cand = mb_strtolower(trim($p));
+        if ($cand === $needle || $cand === $expanded) {
             return $i;
+        }
+    }
+    // 2. Partial / manual typing match (e.g. "Dhading" -> "Dhading Besi", "Kath" -> "Kathmandu")
+    if (mb_strlen($expanded) >= 2) {
+        foreach ($points as $i => $p) {
+            $cand = mb_strtolower(trim($p));
+            if (str_contains($cand, $expanded) || str_contains($expanded, $cand)) {
+                return $i;
+            }
         }
     }
     return -1;
@@ -505,13 +730,15 @@ const STATUS_LABELS = [
     'under_review' => ['Under review', 'समीक्षामा', 'info'],
     'resolved'     => ['Resolved', 'समाधान', 'ok'],
     'closed'       => ['Closed', 'बन्द', 'muted'],
+    'found'        => ['Item found', '', 'info'],
+    'ready_for_claim' => ['Ready for claim', '', 'ok'],
+    'returned'     => ['Returned', '', 'ok'],
 ];
 
 function status_badge(string $status, bool $nepali = false): string
 {
-    [$en, $ne, $tone] = STATUS_LABELS[$status] ?? [ucfirst($status), '', 'muted'];
-    $label = $nepali && $ne ? "{$en} · {$ne}" : $en;
-    return '<span class="badge badge-' . $tone . '">' . e($label) . '</span>';
+    [$en, , $tone] = STATUS_LABELS[$status] ?? [ucfirst($status), '', 'muted'];
+    return '<span class="badge badge-' . $tone . '">' . e($en) . '</span>';
 }
 
 const COMPLAINT_CATEGORIES = [

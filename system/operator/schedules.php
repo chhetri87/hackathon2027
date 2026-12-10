@@ -95,9 +95,9 @@ $schedules = db_all(
     [$opId]
 );
 
-$pageTitle = 'Schedules & fares';
+$pageTitle     = 'Schedules & fares';
+$operatorShell = true;
 require __DIR__ . '/../includes/header.php';
-require __DIR__ . '/_nav.php';
 ?>
 <div class="grid grid-side">
     <section class="card">

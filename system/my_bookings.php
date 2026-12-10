@@ -17,10 +17,11 @@ $bookings = db_all(
 );
 
 $pageTitle = 'My bookings';
+$passengerShell = true;
 require __DIR__ . '/includes/header.php';
 ?>
 <div class="page-head">
-    <h1>My bookings <span class="ne">मेरो बुकिङ</span></h1>
+    <h1>My bookings</h1>
     <a class="btn btn-primary" href="<?= e(url('search.php')) ?>">+ New search</a>
 </div>
 

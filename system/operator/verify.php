@@ -64,9 +64,9 @@ if ($token !== '' || $ref !== '') {
     }
 }
 
-$pageTitle = 'Verify ticket';
+$pageTitle     = 'Verify ticket';
+$operatorShell = true;
 require __DIR__ . '/../includes/header.php';
-require __DIR__ . '/_nav.php';
 ?>
 <section class="card narrow" style="max-width:640px">
     <h2>Verify a digital ticket</h2>

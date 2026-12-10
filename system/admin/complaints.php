@@ -24,7 +24,7 @@ if (is_post()) {
         db_exec('INSERT INTO complaint_updates (complaint_id, actor_id, message, status, created_at) VALUES (?,?,?,?,?)',
             [$cid, $admin['id'], $message, $status, now()]);
         notify((int) $c['passenger_id'], 'Update on complaint ' . $c['reference_number'],
-            'GaunGadi SuperAdmin updated your complaint to ' . (STATUS_LABELS[$status][0] ?? $status) . '.',
+            'Gantabya SuperAdmin updated your complaint to ' . (STATUS_LABELS[$status][0] ?? $status) . '.',
             'complaints.php');
         audit('admin_complaint_updated', 'complaint', $cid, "{$c['reference_number']} → {$status}");
         flash('success', "Updated {$c['reference_number']}.");
@@ -50,9 +50,9 @@ if ($complaints) {
     }
 }
 
-$pageTitle = 'Complaint oversight';
+$pageTitle  = 'Complaint Oversight';
+$adminShell = true;
 require __DIR__ . '/../includes/header.php';
-require __DIR__ . '/_nav.php';
 ?>
 <section class="card">
     <h2>All complaints &amp; authority reports</h2>

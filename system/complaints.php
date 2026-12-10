@@ -88,11 +88,12 @@ if ($complaints) {
 
 $prefBooking = input('booking');
 $pageTitle = 'Complaints';
+$passengerShell = true;
 require __DIR__ . '/includes/header.php';
 ?>
 <div class="grid grid-side">
     <section class="card">
-        <h1>My complaints <span class="ne">मेरो उजुरी</span></h1>
+        <h1>My complaints</h1>
         <?php if (!$complaints): ?>
             <div class="empty"><div class="icon">📝</div><p>You have not submitted any complaints.</p></div>
         <?php endif; ?>
@@ -106,14 +107,14 @@ require __DIR__ . '/includes/header.php';
                     <?php if ($c['recipient_type'] === 'operator'): ?>
                         Sent to operator: <?= e($c['organization_name'] ?? '—') ?>
                     <?php else: ?>
-                        Traffic Police report — <em>recorded on GaunGadi and reviewed by the SuperAdmin; not officially delivered to Nepal Traffic Police.</em>
+                        Traffic Police report — <em>recorded on Gantabya and reviewed by the SuperAdmin; not officially delivered to Nepal Traffic Police.</em>
                     <?php endif; ?>
                     · <?= e(fmt_datetime($c['created_at'])) ?>
                 </div>
                 <p style="white-space:pre-line"><?= e($c['description']) ?></p>
                 <?php foreach ($updates[(int) $c['id']] ?? [] as $u): ?>
                     <div style="border-left:3px solid var(--brand);padding-left:10px;margin-top:8px">
-                        <small><strong><?= e($u['role'] === 'admin' ? 'GaunGadi Admin' : ($u['role'] === 'operator' ? 'Operator' : 'You')) ?></strong> · <?= e(fmt_datetime($u['created_at'])) ?> · <?= e(STATUS_LABELS[$u['status']][0] ?? $u['status']) ?></small>
+                        <small><strong><?= e($u['role'] === 'admin' ? 'Gantabya Admin' : ($u['role'] === 'operator' ? 'Operator' : 'You')) ?></strong> · <?= e(fmt_datetime($u['created_at'])) ?> · <?= e(STATUS_LABELS[$u['status']][0] ?? $u['status']) ?></small>
                         <div style="white-space:pre-line"><?= e($u['message']) ?></div>
                     </div>
                 <?php endforeach; ?>
@@ -131,7 +132,7 @@ require __DIR__ . '/includes/header.php';
                     <label><input type="radio" name="recipient_type" value="operator" checked> Operator</label>
                     <label><input type="radio" name="recipient_type" value="traffic_police"> Traffic Police report</label>
                 </div>
-                <p class="hint">GaunGadi is <strong>not</strong> officially integrated with Nepal Traffic Police. Authority reports are recorded and reviewed by the GaunGadi SuperAdmin only. For emergencies call 100.</p>
+                <p class="hint">Gantabya is <strong>not</strong> officially integrated with Nepal Traffic Police. Authority reports are recorded and reviewed by the Gantabya SuperAdmin only. For emergencies call 100.</p>
             </div>
             <div class="field">
                 <label for="booking_ref">Related booking <span class="hint">(optional)</span></label>

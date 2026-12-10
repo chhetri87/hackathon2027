@@ -80,85 +80,108 @@ if (is_post()) {
             flash('success', 'Application submitted. A SuperAdmin will review your organisation before you can publish buses.');
             redirect('operator/index.php');
         }
-        flash('success', 'Welcome to GaunGadi! Your account is ready.');
+        flash('success', 'Welcome to Gantabya! Your account is ready.');
         $after = $_SESSION['after_login'] ?? null;
         unset($_SESSION['after_login']);
         if ($after && str_starts_with($after, app_base_path())) {
             header('Location: ' . $after);
             exit;
         }
-        redirect('search.php');
+        redirect('dashboard.php');
     }
 }
 
 $err = function (string $k) use ($errors): string {
     return isset($errors[$k]) ? '<div class="hint" style="color:var(--bad)">' . e($errors[$k]) . '</div>' : '';
 };
-$pageTitle = 'Create account';
+$pageTitle  = 'Create account';
+$authLayout = true;
 require __DIR__ . '/includes/header.php';
 ?>
-<section class="card narrow">
-    <h1>Create account <span class="ne">खाता खोल्नुहोस्</span></h1>
+<a class="auth-top-logo" href="<?= e(url('index.php')) ?>">
+    <img src="<?= e(site_logo_url()) ?>" alt="<?= e(setting('site_name', APP_NAME)) ?>">
+</a>
 
-    <div class="radio-cards" style="margin-bottom:18px">
-        <label><input type="radio" name="t" <?= $type === 'passenger' ? 'checked' : '' ?> onclick="location.href='<?= e(url('register.php')) ?>'"> 🧳 Passenger <span class="ne">यात्री</span></label>
-        <label><input type="radio" name="t" <?= $type === 'operator' ? 'checked' : '' ?> onclick="location.href='<?= e(url('register.php?type=operator')) ?>'"> 🚌 Yatayat Operator <span class="ne">यातायात</span></label>
+<section class="auth-card auth-classic auth-card-horiz">
+    <div class="auth-horiz-head">
+        <div>
+            <h1 style="text-align:left;margin-bottom:2px">Create your account</h1>
+            <p class="auth-sub" style="text-align:left;margin:0">Join <?= e(setting('site_name', APP_NAME)) ?> today</p>
+        </div>
+        <div class="radio-cards radio-compact">
+            <label><input type="radio" name="t" <?= $type === 'passenger' ? 'checked' : '' ?> onclick="location.href='<?= e(url('register.php')) ?>'"> <i class="fa-solid fa-user"></i> Passenger</label>
+            <label><input type="radio" name="t" <?= $type === 'operator' ? 'checked' : '' ?> onclick="location.href='<?= e(url('register.php?type=operator')) ?>'"> <i class="fa-solid fa-bus"></i> Operator</label>
+        </div>
     </div>
 
     <?php if ($errors): ?><div class="alert alert-error">Please correct the highlighted fields.</div><?php endif; ?>
 
     <form method="post" action="<?= e(url('register.php?type=' . $type)) ?>" novalidate>
         <?= csrf_field() ?>
-        <div class="field">
-            <label for="full_name"><?= $type === 'operator' ? 'Contact person name' : 'Full name' ?> <span class="ne">पूरा नाम</span></label>
-            <input type="text" id="full_name" name="full_name" required maxlength="120" value="<?= e($old['full_name'] ?? '') ?>" autocomplete="name">
-            <?= $err('full_name') ?>
-        </div>
-        <div class="field">
-            <label for="email">Email</label>
-            <input type="email" id="email" name="email" required maxlength="160" value="<?= e($old['email'] ?? '') ?>" autocomplete="email">
-            <?= $err('email') ?>
-        </div>
-        <div class="field">
-            <label for="phone">Mobile number <span class="ne">मोबाइल नम्बर</span></label>
-            <input type="tel" id="phone" name="phone" required inputmode="numeric" placeholder="98XXXXXXXX" value="<?= e($old['phone'] ?? '') ?>" autocomplete="tel">
-            <?= $err('phone') ?>
+        <div class="grid grid-3">
+            <div class="field">
+                <label for="full_name"><?= $type === 'operator' ? 'Contact person' : 'Full name' ?></label>
+                <input type="text" id="full_name" name="full_name" required maxlength="120" value="<?= e($old['full_name'] ?? '') ?>" placeholder="Full name" autocomplete="name">
+                <?= $err('full_name') ?>
+            </div>
+            <div class="field">
+                <label for="email">Email address</label>
+                <input type="email" id="email" name="email" required maxlength="160" value="<?= e($old['email'] ?? '') ?>" placeholder="you@example.com" autocomplete="email">
+                <?= $err('email') ?>
+            </div>
+            <div class="field">
+                <label for="phone">Mobile number</label>
+                <input type="tel" id="phone" name="phone" required inputmode="numeric" placeholder="98XXXXXXXX" value="<?= e($old['phone'] ?? '') ?>" autocomplete="tel">
+                <?= $err('phone') ?>
+            </div>
         </div>
 
         <?php if ($type === 'operator'): ?>
-        <fieldset>
-            <legend>Organisation details</legend>
+        <div class="grid grid-3">
             <div class="field">
-                <label for="organization_name">Transport company / Yatayat name</label>
-                <input type="text" id="organization_name" name="organization_name" required maxlength="160" value="<?= e($old['organization_name'] ?? '') ?>">
+                <label for="organization_name">Yatayat / Company name</label>
+                <input type="text" id="organization_name" name="organization_name" required maxlength="160" value="<?= e($old['organization_name'] ?? '') ?>" placeholder="Company name">
                 <?= $err('organization_name') ?>
             </div>
             <div class="field">
-                <label for="registration_number">Registration number <span class="hint">(company / transport office)</span></label>
-                <input type="text" id="registration_number" name="registration_number" required maxlength="80" value="<?= e($old['registration_number'] ?? '') ?>">
+                <label for="registration_number">Registration number</label>
+                <input type="text" id="registration_number" name="registration_number" required maxlength="80" value="<?= e($old['registration_number'] ?? '') ?>" placeholder="Reg. number">
                 <?= $err('registration_number') ?>
             </div>
             <div class="field">
                 <label for="address">Office address</label>
-                <input type="text" id="address" name="address" required maxlength="255" value="<?= e($old['address'] ?? '') ?>">
+                <input type="text" id="address" name="address" required maxlength="255" value="<?= e($old['address'] ?? '') ?>" placeholder="City / District">
                 <?= $err('address') ?>
             </div>
-            <p class="hint">Your organisation will be reviewed by a SuperAdmin before your buses appear in search.</p>
-        </fieldset>
+        </div>
         <?php endif; ?>
 
-        <div class="field">
-            <label for="password">Password <span class="hint">(min. 8 characters, letters and numbers)</span></label>
-            <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password">
-            <?= $err('password') ?>
+        <div class="grid grid-2">
+            <div class="field">
+                <label for="password">Password <span class="hint">(min 8 chars, letters &amp; numbers)</span></label>
+                <div class="pw-wrap">
+                    <input type="password" id="password" name="password" required minlength="8" placeholder="Password" autocomplete="new-password">
+                    <button type="button" class="pw-toggle" data-pw-toggle="password" aria-label="Show password"><i class="fa-regular fa-eye"></i></button>
+                </div>
+                <?= $err('password') ?>
+            </div>
+            <div class="field">
+                <label for="password_confirm">Confirm password</label>
+                <div class="pw-wrap">
+                    <input type="password" id="password_confirm" name="password_confirm" required placeholder="Confirm password" autocomplete="new-password">
+                    <button type="button" class="pw-toggle" data-pw-toggle="password_confirm" aria-label="Show password"><i class="fa-regular fa-eye"></i></button>
+                </div>
+                <?= $err('password_confirm') ?>
+            </div>
         </div>
-        <div class="field">
-            <label for="password_confirm">Confirm password</label>
-            <input type="password" id="password_confirm" name="password_confirm" required autocomplete="new-password">
-            <?= $err('password_confirm') ?>
+
+        <div class="auth-horiz-foot">
+            <small class="muted"><?= $type === 'operator' ? 'SuperAdmin will review your organisation before buses appear publicly.' : 'Instant access to search buses, pick seats &amp; get QR tickets.' ?></small>
+            <button class="btn btn-primary auth-submit" type="submit"><?= $type === 'operator' ? 'Submit Application' : 'Create Account' ?></button>
         </div>
-        <button class="btn btn-primary btn-block" type="submit"><?= $type === 'operator' ? 'Submit operator application' : 'Create passenger account' ?></button>
     </form>
-    <p class="muted" style="margin-top:16px">Already registered? <a href="<?= e(url('login.php')) ?>">Log in</a></p>
 </section>
+
+<p class="auth-outside-note">Already have an account? <a href="<?= e(url('login.php')) ?>">Sign In</a></p>
+<p class="auth-card-back"><a href="<?= e(url('index.php')) ?>"><i class="fa-solid fa-arrow-left"></i> Back to Home</a></p>
 <?php require __DIR__ . '/includes/footer.php'; ?>

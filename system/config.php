@@ -1,6 +1,6 @@
 <?php
 /**
- * GaunGadi configuration.
+ * Gantabya configuration.
  * Adjust the database credentials below to match your XAMPP MySQL setup.
  */
 
@@ -10,8 +10,8 @@ define('DB_NAME', 'gaungadi');
 define('DB_USER', 'root');
 define('DB_PASS', '');
 
-define('APP_NAME', 'GaunGadi');
-define('APP_TAGLINE', 'गाउँदेखि सहरसम्म, सजिलो यात्रा सबैको लागि।');
+define('APP_NAME', 'Gantabya');
+define('APP_TAGLINE', 'Smart rural & highway bus travel across Nepal.');
 define('APP_TIMEZONE', 'Asia/Kathmandu');
 
 // How long (minutes) a pending booking request holds its seats before expiring.

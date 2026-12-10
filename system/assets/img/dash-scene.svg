@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 280" preserveAspectRatio="xMaxYMid slice" fill="none">
+  <defs>
+    <linearGradient id="dsky" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E7F6EF"/>
+      <stop offset="55%" stop-color="#D7F1EC"/>
+      <stop offset="100%" stop-color="#C6EAF4"/>
+    </linearGradient>
+    <linearGradient id="dleft" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E7F6EF" stop-opacity="1"/>
+      <stop offset="40%" stop-color="#E7F6EF" stop-opacity=".95"/>
+      <stop offset="58%" stop-color="#E7F6EF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="dbus" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#EA8C00"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1100" height="280" fill="url(#dsky)"/>
+
+  <!-- Snow mountains -->
+  <polygon points="480,210 620,62 760,210" fill="#77B3D4"/>
+  <polygon points="620,62 576,112 606,105 625,124 654,104 672,116" fill="#FFFFFF"/>
+  <polygon points="660,210 815,34 975,210" fill="#5496BF"/>
+  <polygon points="815,34 762,96 798,88 824,112 858,86 882,102" fill="#FFFFFF"/>
+  <polygon points="880,210 1015,72 1140,210" fill="#4685AF"/>
+  <polygon points="1015,72 972,118 1002,112 1022,130 1052,112" fill="#FFFFFF"/>
+
+  <!-- Green hills -->
+  <path d="M410 280 Q600 135 830 195 T1100 165 L1100 280 Z" fill="#2FA06C"/>
+  <path d="M470 280 Q710 170 960 215 T1100 205 L1100 280 Z" fill="#1F7F54"/>
+
+  <!-- Traditional Nepali Pagoda Temple -->
+  <g transform="translate(945,62)">
+    <!-- Base -->
+    <rect x="8" y="138" width="96" height="14" fill="#9A3412"/>
+    <rect x="16" y="124" width="80" height="14" fill="#B45309"/>
+    <!-- Lower walls -->
+    <rect x="24" y="92" width="64" height="32" fill="#9A3412"/>
+    <rect x="46" y="102" width="20" height="22" fill="#451A03"/>
+    <!-- Roof 1 -->
+    <polygon points="6,92 56,64 106,92" fill="#7C2D12"/>
+    <!-- Middle walls -->
+    <rect x="34" y="54" width="44" height="18" fill="#B45309"/>
+    <!-- Roof 2 -->
+    <polygon points="18,54 56,30 94,54" fill="#7C2D12"/>
+    <!-- Top roof + golden spire -->
+    <polygon points="30,30 56,10 82,30" fill="#9A3412"/>
+    <line x1="56" y1="0" x2="56" y2="12" stroke="#F59E0B" stroke-width="3"/>
+    <circle cx="56" cy="2" r="3" fill="#FBBF24"/>
+  </g>
+
+  <!-- Curved road -->
+  <path d="M510 280 C650 230 820 212 1100 235 L1100 280 Z" fill="#374151"/>
+  <path d="M560 280 C700 242 860 232 1100 250" stroke="#F8FAFC" stroke-width="3" stroke-dasharray="16 14" opacity=".8"/>
+
+  <!-- Yellow bus -->
+  <ellipse cx="810" cy="252" rx="92" ry="12" fill="#0F172A" opacity=".28"/>
+  <g transform="translate(722,126) scale(.62)">
+    <path d="M12 68 C12 45 28 32 52 28 L138 14 C150 12 162 12 174 14 L252 22 C270 24 282 38 282 56 L282 184 C282 204 268 214 248 214 L132 214 L24 196 C14 194 12 186 12 176 Z" fill="url(#dbus)" stroke="#92400E" stroke-width="3"/>
+    <path d="M148 36 L262 42 C270 43 274 50 274 58 L272 132 C272 140 266 144 256 144 L148 140 C140 140 136 134 136 126 L138 46 C138 40 142 36 148 36 Z" fill="#1E3A5F"/>
+    <path d="M22 66 L124 48 L124 126 L22 132 Z" fill="#1E3A5F"/>
+    <rect x="150" y="160" width="112" height="18" rx="9" fill="#374151"/>
+    <ellipse cx="164" cy="169" rx="14" ry="7" fill="#FEF9C3"/>
+    <ellipse cx="248" cy="169" rx="14" ry="7" fill="#FEF9C3"/>
+    <circle cx="52" cy="198" r="22" fill="#111827"/><circle cx="52" cy="198" r="10" fill="#CBD5E1"/>
+    <circle cx="118" cy="212" r="24" fill="#111827"/><circle cx="118" cy="212" r="11" fill="#CBD5E1"/>
+  </g>
+
+  <rect width="1100" height="280" fill="url(#dleft)"/>
+</svg>

@@ -18,14 +18,25 @@ $seatIds    = array_values(array_unique(array_map('intval', (array) ($_POST['sea
 $name       = mb_substr(input('contact_name'), 0, 120);
 $phone      = preg_replace('/\D+/', '', input('contact_phone'));
 $boarding   = mb_substr(input('boarding_point'), 0, 80);
+$dropping   = mb_substr(input('dropping_point'), 0, 80);
 $back       = 'schedule.php?id=' . $scheduleId;
+
+// Auto-add dropping_point on existing databases without requiring reinstall
+try {
+    db()->exec('ALTER TABLE bookings ADD COLUMN dropping_point VARCHAR(80) NULL AFTER boarding_point');
+} catch (PDOException $ignored) {
+    // Column already exists
+}
+
+$maxSeats = max(1, (int) setting('max_seats_per_booking', (string) MAX_SEATS_PER_BOOKING));
+$holdMins = max(5, (int) setting('seat_hold_minutes', (string) SEAT_HOLD_MINUTES));
 
 if (!$seatIds) {
     flash('error', 'Please select at least one seat.');
     redirect($back);
 }
-if (count($seatIds) > MAX_SEATS_PER_BOOKING) {
-    flash('error', 'You can request at most ' . MAX_SEATS_PER_BOOKING . ' seats in one booking.');
+if (count($seatIds) > $maxSeats) {
+    flash('error', 'You can request at most ' . $maxSeats . ' seats in one booking.');
     redirect($back);
 }
 if (mb_strlen($name) < 3) {
@@ -42,7 +53,7 @@ $pdo->beginTransaction();
 try {
     // Lock the schedule row so concurrent requests for the same departure are serialised.
     $s = db_one(
-        "SELECT s.*, b.operator_id, r.source, r.destination, o.user_id AS operator_user_id
+        "SELECT s.*, b.operator_id, r.source, r.destination, r.estimated_duration_min, o.user_id AS operator_user_id
          FROM schedules s
          JOIN buses b     ON b.id = s.bus_id
          JOIN routes r    ON r.id = s.route_id
@@ -58,9 +69,23 @@ try {
         throw new DomainException('This bus has already departed.');
     }
 
-    $points = route_points($s, route_stops_for((int) $s['route_id']));
-    if ($boarding === '' || place_index(array_slice($points, 0, -1), $boarding) < 0) {
+    $stops  = route_stops_for((int) $s['route_id']);
+    $points = route_points($s, $stops);
+    $iBoard = $boarding !== '' ? place_index(array_slice($points, 0, -1), $boarding) : -1;
+    if ($iBoard < 0) {
+        $iBoard   = 0;
         $boarding = $s['source'];
+    } else {
+        $boarding = $points[$iBoard];
+    }
+    $iDrop = $dropping !== '' ? place_index($points, $dropping) : -1;
+    if ($iDrop <= $iBoard) {
+        if ($dropping !== '' && $iDrop >= 0) {
+            throw new DomainException('Dropping point must be after the boarding point along the route.');
+        }
+        $dropping = $s['destination'];
+    } else {
+        $dropping = $points[$iDrop];
     }
 
     $in = implode(',', array_fill(0, count($seatIds), '?'));
@@ -76,17 +101,17 @@ try {
     }
 
     $ref   = unique_reference('GG', 'bookings', 'booking_reference');
-    $fare  = (float) $s['fare'];
+    $fare  = segment_fare((float) $s['fare'], $s, $stops, $boarding, $dropping);
     $total = $fare * count($seatIds);
-    $hold  = date('Y-m-d H:i:s', time() + SEAT_HOLD_MINUTES * 60);
+    $hold  = date('Y-m-d H:i:s', time() + $holdMins * 60);
     $depTs = strtotime($s['travel_date'] . ' ' . $s['departure_time']);
     if (strtotime($hold) > $depTs) {
         $hold = date('Y-m-d H:i:s', $depTs); // never hold past departure
     }
 
-    db_exec('INSERT INTO bookings (passenger_id, schedule_id, booking_reference, status, total_fare, contact_name, contact_phone, boarding_point, hold_expires_at, created_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?)',
-        [$user['id'], $scheduleId, $ref, 'pending', $total, $name, $phone, $boarding, $hold, now()]);
+    db_exec('INSERT INTO bookings (passenger_id, schedule_id, booking_reference, status, total_fare, contact_name, contact_phone, boarding_point, dropping_point, hold_expires_at, created_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+        [$user['id'], $scheduleId, $ref, 'pending', $total, $name, $phone, $boarding, $dropping, $hold, now()]);
     $bookingId = (int) $pdo->lastInsertId();
 
     $ins = $pdo->prepare('INSERT INTO booking_seats (booking_id, schedule_id, seat_id, fare_at_booking) VALUES (?,?,?,?)');
@@ -112,5 +137,5 @@ try {
     throw $ex;
 }
 
-flash('success', 'Booking request sent! Your seats are held while the operator reviews it.');
-redirect('booking.php?ref=' . $ref);
+flash('info', 'Seats held! Choose a payment method below to confirm your ticket instantly.');
+redirect('payment.php?ref=' . $ref);

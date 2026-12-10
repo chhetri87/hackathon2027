@@ -9,9 +9,9 @@ $logs = db_all(
      ORDER BY a.created_at DESC, a.id DESC LIMIT 150'
 );
 
-$pageTitle = 'Audit log';
+$pageTitle  = 'Audit Log';
+$adminShell = true;
 require __DIR__ . '/../includes/header.php';
-require __DIR__ . '/_nav.php';
 ?>
 <section class="card">
     <h2>Audit log</h2>

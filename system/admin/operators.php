@@ -37,9 +37,9 @@ $operators = db_all(
      ORDER BY FIELD(o.verification_status, 'pending', 'approved', 'suspended', 'rejected'), o.created_at DESC"
 );
 
-$pageTitle = 'Operator approval';
+$pageTitle  = 'Operators';
+$adminShell = true;
 require __DIR__ . '/../includes/header.php';
-require __DIR__ . '/_nav.php';
 ?>
 <section class="card">
     <h2>Yatayat Operators</h2>

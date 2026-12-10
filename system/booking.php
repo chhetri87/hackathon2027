@@ -53,9 +53,10 @@ if (is_post() && input('action') === 'cancel') {
 
 $seats = booking_seat_labels((int) $b['id']);
 $pageTitle = 'Booking ' . $b['booking_reference'];
+$passengerShell = true;
 require __DIR__ . '/includes/header.php';
 ?>
-<p><a href="<?= e(url('my_bookings.php')) ?>">← My bookings</a></p>
+<p><a class="btn btn-sm" href="<?= e(url('my_bookings.php')) ?>" style="text-decoration:none"><i class="fa-solid fa-arrow-left"></i> Back</a></p>
 <section class="card narrow" style="max-width:720px">
     <div class="row between">
         <div>
@@ -89,6 +90,7 @@ require __DIR__ . '/includes/header.php';
     <table class="table">
         <tr><th>Route</th><td><?= e($b['source']) ?> → <?= e($b['destination']) ?></td></tr>
         <tr><th>Boarding point</th><td><?= e($b['boarding_point'] ?: $b['source']) ?></td></tr>
+        <tr><th>Dropping point</th><td><?= e($b['dropping_point'] ?: $b['destination']) ?></td></tr>
         <tr><th>Date & departure</th><td><?= e(fmt_date($b['travel_date'])) ?>, <?= e(fmt_time($b['departure_time'])) ?> from <?= e($b['source']) ?></td></tr>
         <tr><th>Operator</th><td><?= e($b['organization_name']) ?> · <?= e($b['operator_phone']) ?></td></tr>
         <tr><th>Bus</th><td><?= e($b['bus_name']) ?> (<?= e($b['registration_number']) ?>)</td></tr>
@@ -101,6 +103,9 @@ require __DIR__ . '/includes/header.php';
     </div>
 
     <div class="row" style="margin-top:16px">
+        <?php if ($b['status'] === 'pending'): ?>
+            <a class="btn btn-solid-pill" href="<?= e(url('payment.php?ref=' . urlencode($b['booking_reference']))) ?>"><i class="fa-solid fa-credit-card"></i> Pay Now &amp; Confirm Ticket</a>
+        <?php endif; ?>
         <?php if (in_array($b['status'], ['approved', 'completed'], true) && $b['ticket_status']): ?>
             <a class="btn btn-primary" href="<?= e(url('ticket.php?ref=' . urlencode($b['booking_reference']))) ?>">🎫 View digital ticket</a>
         <?php endif; ?>
@@ -112,7 +117,7 @@ require __DIR__ . '/includes/header.php';
             <summary><strong><?= $b['status'] === 'pending' ? 'Withdraw this request' : 'Cancel this booking' ?></strong></summary>
             <div class="summary-box" style="margin-top:10px">
                 <p style="margin-top:0"><strong>Operator cancellation policy:</strong><br><?= e($b['cancellation_policy'] ?: 'No policy published. Contact the operator about refunds.') ?></p>
-                <p class="hint">GaunGadi does not process payments or refunds. Any refund is handled directly by the operator.</p>
+                <p class="hint">Gantabya does not process payments or refunds. Any refund is handled directly by the operator.</p>
                 <form method="post" data-confirm="Cancel booking <?= e($b['booking_reference']) ?>? This releases your seats.">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="cancel">

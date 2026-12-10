@@ -7,10 +7,13 @@ $items = db_all('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_
 db_exec('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL', [now(), $user['id']]);
 
 $pageTitle = 'Alerts';
+$passengerShell = ($user['role'] === 'passenger');
+$operatorShell  = ($user['role'] === 'operator');
+$adminShell     = ($user['role'] === 'admin');
 require __DIR__ . '/includes/header.php';
 ?>
 <section class="card narrow" style="max-width:760px">
-    <h1>Alerts <span class="ne">सूचना</span></h1>
+    <h1>Alerts</h1>
     <?php if (!$items): ?>
         <div class="empty"><div class="icon">🔔</div><p>No alerts yet.</p></div>
     <?php endif; ?>

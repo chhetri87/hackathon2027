@@ -1,0 +1,424 @@
+/* ==========================================================================
+   Gantabya Editorial Animated Hero (inspired by cold-email-crowd-hero)
+   Palette: #f5f9f4 sage bg, #2e7d5b primary, #256b4c dark, #b5d98c light,
+            #8cc5a6 mint, #c6e4f1 sky blue
+   ========================================================================== */
+
+:root {
+    --gg-bg: #f5f9f4;
+    --gg-primary: #2e7d5b;
+    --gg-primary-dark: #256b4c;
+    --gg-light: #b5d98c;
+    --gg-mint: #8cc5a6;
+    --gg-sky: #c6e4f1;
+    --gg-ink: #13251d;
+    --gg-muted: #4b6156;
+    --gg-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+    --gg-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif;
+}
+
+/* Mobile dropdown background over sage hero */
+@media (max-width: 859px) {
+    .site-header.landing-header .main-nav.open {
+        background: rgba(255,255,255,.96);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(46,125,91,.12);
+        border-radius: 16px;
+        padding: 12px;
+        margin-top: 8px;
+        box-shadow: 0 16px 36px rgba(19, 37, 29, .12);
+    }
+}
+
+/* Main Hero Canvas */
+.gg-hero {
+    position: relative;
+    overflow: hidden;
+    background: var(--gg-bg);
+    font-family: var(--gg-sans);
+    padding: 0 0 64px;
+    isolation: isolate;
+}
+
+/* Animated background gradient blobs */
+.gg-blob {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(72px);
+    opacity: .62;
+    pointer-events: none;
+    z-index: -3;
+    will-change: transform;
+}
+.gg-blob-1 {
+    width: 520px; height: 520px; top: -140px; left: -110px;
+    background: radial-gradient(circle, var(--gg-light) 0%, transparent 72%);
+    animation: ggBlobDriftA 18s ease-in-out infinite alternate;
+}
+.gg-blob-2 {
+    width: 560px; height: 560px; top: -100px; right: -140px;
+    background: radial-gradient(circle, var(--gg-sky) 0%, transparent 72%);
+    animation: ggBlobDriftB 21s ease-in-out infinite alternate;
+}
+.gg-blob-3 {
+    width: 480px; height: 480px; bottom: 40px; left: 26%;
+    background: radial-gradient(circle, var(--gg-mint) 0%, transparent 72%);
+    opacity: .42;
+    animation: ggBlobDriftA 24s ease-in-out infinite alternate-reverse;
+}
+
+/* Large soft white radial dome behind heading */
+.gg-dome {
+    position: absolute;
+    left: 50%; top: 56px;
+    transform: translateX(-50%);
+    width: min(1040px, 96vw);
+    height: 460px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(255,255,255,.94) 0%, rgba(255,255,255,.55) 48%, rgba(255,255,255,0) 76%);
+    pointer-events: none;
+    z-index: -2;
+}
+
+/* Very subtle grain texture */
+.gg-grain {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    opacity: .035;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.gg-container { width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+
+/* Centered Editorial Heading Block — occupies the first viewport cleanly */
+.gg-hero-copy {
+    text-align: center;
+    max-width: 820px;
+    min-height: 100vh;
+    padding: 110px 0 40px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+}
+.gg-hero-main {
+    margin: auto 0 18px;
+}
+.gg-cta-row {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 26px;
+    animation: ggFadeUp .85s .3s cubic-bezier(.22,1,.36,1) both;
+}
+.gg-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: .74rem;
+    font-weight: 700;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--gg-primary);
+    background: rgba(255,255,255,.8);
+    border: 1px solid rgba(46, 125, 91, .16);
+    padding: 6px 16px;
+    border-radius: 999px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 10px rgba(19, 37, 29, .04);
+    animation: ggFadeUp .7s cubic-bezier(.22,1,.36,1) both;
+}
+.gg-eyebrow-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--gg-primary);
+    box-shadow: 0 0 0 4px rgba(46, 125, 91, .18);
+}
+
+.gg-title {
+    font-family: var(--gg-serif);
+    font-size: clamp(2.35rem, 5.2vw, 4.35rem);
+    font-weight: 600;
+    line-height: 1.08;
+    letter-spacing: -.025em;
+    color: var(--gg-ink);
+    margin: 0 0 18px;
+    animation: ggFadeUp .85s .1s cubic-bezier(.22,1,.36,1) both;
+}
+.gg-title em {
+    font-style: italic;
+    color: var(--gg-primary);
+    font-weight: 600;
+}
+
+.gg-subtitle {
+    font-size: clamp(1rem, 1.5vw, 1.15rem);
+    line-height: 1.65;
+    color: var(--gg-muted);
+    max-width: 630px;
+    margin: 0 auto 28px;
+    animation: ggFadeUp .85s .2s cubic-bezier(.22,1,.36,1) both;
+}
+
+.gg-cta-row {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    animation: ggFadeUp .85s .3s cubic-bezier(.22,1,.36,1) both;
+}
+.gg-btn-primary {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--gg-primary); color: #fff; text-decoration: none;
+    font-weight: 600; font-size: .98rem; padding: 13px 26px; border-radius: 999px;
+    box-shadow: 0 10px 26px rgba(46, 125, 91, .26);
+    transition: transform .2s ease, background .2s ease, box-shadow .2s ease;
+}
+.gg-btn-primary:hover { background: var(--gg-primary-dark); color: #fff; transform: translateY(-2px); box-shadow: 0 14px 30px rgba(37, 107, 76, .3); }
+.gg-btn-secondary {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(255,255,255,.86); color: var(--gg-ink); text-decoration: none;
+    font-weight: 600; font-size: .98rem; padding: 13px 24px; border-radius: 999px;
+    border: 1px solid rgba(19, 37, 29, .14);
+    box-shadow: 0 4px 14px rgba(19, 37, 29, .05);
+    transition: transform .2s ease, background .2s ease, border-color .2s ease;
+}
+.gg-btn-secondary:hover { background: #fff; border-color: var(--gg-primary); color: var(--gg-primary-dark); transform: translateY(-2px); }
+
+/* ==========================================================================
+   Animated Nepal Bus Journey Stage + Floating Glass Cards
+   ========================================================================== */
+.gg-stage {
+    position: relative;
+    max-width: 1120px;
+    margin: 0 auto 30px;
+    animation: ggFadeUp .95s .38s cubic-bezier(.22,1,.36,1) both;
+}
+.gg-scene-frame {
+    position: relative;
+    border-radius: 26px;
+    overflow: hidden;
+    background: linear-gradient(180deg, #e7f4f9 0%, #eaf6ef 56%, #dcefe0 100%);
+    border: 1px solid rgba(46, 125, 91, .14);
+    box-shadow: 0 22px 54px rgba(19, 37, 29, .09), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.gg-scene-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 250px;
+}
+
+/* Animated route line & marker pulses inside SVG */
+.gg-route-dash {
+    stroke-dasharray: 10 8;
+    animation: ggRouteFlow 2.6s linear infinite;
+}
+.gg-pulse-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ggMarkerPulse 2.4s ease-out infinite;
+}
+.gg-pulse-ring.delay-1 { animation-delay: .8s; }
+.gg-pulse-ring.delay-2 { animation-delay: 1.6s; }
+
+/* Floating glassmorphism info cards */
+.gg-float-cards {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-top: 14px;
+}
+.gg-fcard {
+    background: rgba(255, 255, 255, .86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, .92);
+    border-radius: 16px;
+    padding: 13px 15px;
+    box-shadow: 0 10px 28px rgba(19, 37, 29, .09), 0 1px 3px rgba(19, 37, 29, .05);
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    transition: transform .25s ease, box-shadow .25s ease;
+}
+.gg-fcard-ic {
+    width: 38px; height: 38px; border-radius: 11px; flex: none;
+    background: #eaf5ee; color: var(--gg-primary);
+    display: flex; align-items: center; justify-content: center;
+}
+.gg-fcard-ic.sky { background: #e6f4fb; color: #0369a1; }
+.gg-fcard-ic.amber { background: #fef3c7; color: #b45309; }
+.gg-fcard-ic.mint { background: #dcfce7; color: #15803d; }
+.gg-fcard-k { font-size: .72rem; font-weight: 600; color: var(--gg-muted); text-transform: uppercase; letter-spacing: .04em; }
+.gg-fcard-v { font-size: .95rem; font-weight: 700; color: var(--gg-ink); line-height: 1.25; }
+.gg-fcard-s { font-size: .76rem; color: var(--gg-muted); margin-top: 1px; }
+
+.gg-demo-chip {
+    position: absolute;
+    right: 14px;
+    bottom: 12px;
+    z-index: 4;
+    font-size: .7rem;
+    font-weight: 600;
+    color: var(--gg-primary-dark);
+    background: rgba(255,255,255,.88);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(46,125,91,.18);
+    padding: 4px 10px;
+    border-radius: 999px;
+}
+
+/* Desktop floating card positions around the scene (never overlapping heading/CTAs) */
+@media (min-width: 980px) {
+    .gg-stage { padding: 0 26px; }
+    .gg-float-cards {
+        display: block;
+        margin-top: 0;
+        pointer-events: none;
+    }
+    .gg-fcard {
+        position: absolute;
+        pointer-events: auto;
+        z-index: 5;
+        min-width: 218px;
+        will-change: transform;
+    }
+    .gg-fcard-1 { top: 20px; left: 0; animation: ggFloatA 5.6s ease-in-out infinite; }
+    .gg-fcard-2 { top: 24px; right: 0; animation: ggFloatB 6.2s ease-in-out infinite; }
+    .gg-fcard-3 { bottom: 26px; left: 14px; animation: ggFloatB 6.6s ease-in-out infinite; }
+    .gg-fcard-4 { bottom: 28px; right: 16px; animation: ggFloatA 5.8s ease-in-out infinite; }
+    .gg-demo-chip { left: 50%; right: auto; transform: translateX(-50%); }
+}
+
+@media (max-width: 520px) {
+    .gg-hero { padding: 0 0 44px; }
+    .gg-hero-copy { min-height: 92vh; padding: 88px 0 36px; }
+    .gg-float-cards { grid-template-columns: 1fr; }
+}
+
+/* ==========================================================================
+   Floating Bus Search Panel (compact pill)
+   ========================================================================== */
+.gg-search-panel {
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+    background: rgba(255, 255, 255, .94);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(46, 125, 91, .16);
+    border-radius: 24px;
+    padding: 5px;
+    box-shadow: 0 12px 32px rgba(19, 37, 29, .09);
+    display: grid;
+    gap: 5px;
+    text-align: left;
+    animation: ggFadeUp .95s .35s cubic-bezier(.22,1,.36,1) both;
+}
+.gg-search-field {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: transparent;
+    border: 1px solid transparent;
+    transition: border-color .2s ease, background .2s ease;
+}
+.gg-search-field:focus-within { background: #f4faf6; border-color: rgba(46, 125, 91, .28); }
+.gg-search-ic { color: var(--gg-primary); flex: none; display: flex; }
+.gg-search-ic svg { width: 15px; height: 15px; }
+.gg-search-body { flex: 1; min-width: 0; }
+.gg-search-body label {
+    display: block; font-size: .6rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .06em; color: var(--gg-muted); margin: 0; line-height: 1.1;
+}
+.gg-search-body input {
+    border: 0; padding: 0; width: 100%; font-family: var(--gg-sans);
+    font-size: .82rem; font-weight: 600; color: var(--gg-ink); background: transparent;
+    line-height: 1.25;
+}
+.gg-search-body input:focus { outline: none; border: 0; }
+.gg-search-btn {
+    border: 0; border-radius: 999px; background: var(--gg-primary); color: #fff;
+    font-family: var(--gg-sans); font-size: .84rem; font-weight: 600;
+    padding: 9px 18px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    box-shadow: 0 6px 14px rgba(46, 125, 91, .22);
+    transition: background .2s ease, transform .2s ease;
+    white-space: nowrap;
+}
+.gg-search-btn:hover { background: var(--gg-primary-dark); transform: translateY(-1px); }
+
+.gg-swap-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid rgba(46, 125, 91, .22);
+    background: #f4faf6;
+    color: var(--gg-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: .78rem;
+    margin: 0 auto;
+    transition: background .2s ease, color .2s ease, transform .25s ease;
+}
+.gg-swap-btn:hover { background: var(--gg-primary); color: #fff; }
+.gg-swap-btn.swapped { transform: rotate(180deg); }
+
+@media (min-width: 720px) {
+    .gg-search-panel {
+        border-radius: 999px;
+        grid-template-columns: 1.1fr auto 1.1fr 1.05fr auto;
+        align-items: center;
+        padding: 5px 5px 5px 8px;
+    }
+    .gg-search-field + .gg-search-field {
+        border-left: 1px solid rgba(46, 125, 91, .14);
+        border-radius: 0;
+    }
+}
+
+/* ==========================================================================
+   Keyframes & Reduced Motion
+   ========================================================================== */
+@keyframes ggFadeUp {
+    from { opacity: 0; transform: translateY(18px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes ggBlobDriftA {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to   { transform: translate3d(34px, 24px, 0) scale(1.08); }
+}
+@keyframes ggBlobDriftB {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to   { transform: translate3d(-32px, 28px, 0) scale(1.06); }
+}
+@keyframes ggFloatA {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-8px); }
+}
+@keyframes ggFloatB {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(8px); }
+}
+@keyframes ggRouteFlow {
+    to { stroke-dashoffset: -36; }
+}
+@keyframes ggMarkerPulse {
+    0%   { transform: scale(1); opacity: .7; }
+    100% { transform: scale(2.4); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .gg-blob, .gg-eyebrow, .gg-title, .gg-subtitle, .gg-cta-row, .gg-stage,
+    .gg-search-panel, .gg-fcard, .gg-route-dash, .gg-pulse-ring {
+        animation: none !important;
+        transition: none !important;
+    }
+    .gg-svg-motion { display: none; }
+}

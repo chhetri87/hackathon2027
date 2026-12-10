@@ -18,7 +18,7 @@ if (!$s) {
 }
 
 $passengers = db_all(
-    "SELECT bk.id, bk.booking_reference, bk.status, bk.contact_name, bk.contact_phone, bk.boarding_point, bk.total_fare,
+    "SELECT bk.id, bk.booking_reference, bk.status, bk.contact_name, bk.contact_phone, bk.boarding_point, bk.dropping_point, bk.total_fare,
             t.status AS ticket_status, t.boarded_at
      FROM bookings bk
      LEFT JOIN tickets t ON t.booking_id = bk.id
@@ -27,9 +27,9 @@ $passengers = db_all(
     [$scheduleId]
 );
 
-$pageTitle = 'Passenger manifest';
+$pageTitle     = 'Passenger manifest';
+$operatorShell = true;
 require __DIR__ . '/../includes/header.php';
-require __DIR__ . '/_nav.php';
 ?>
 <div class="page-head no-print">
     <div>
@@ -53,7 +53,7 @@ require __DIR__ . '/_nav.php';
                     <td><strong><?= e(booking_seat_labels((int) $p['id'])) ?></strong></td>
                     <td class="ref" style="font-size:.9rem"><?= e($p['booking_reference']) ?></td>
                     <td><?= e($p['contact_name']) ?><br><small><?= e($p['contact_phone']) ?></small></td>
-                    <td><?= e($p['boarding_point'] ?: $s['source']) ?></td>
+                    <td><?= e($p['boarding_point'] ?: $s['source']) ?> → <?= e($p['dropping_point'] ?: $s['destination']) ?></td>
                     <td><?= e(npr($p['total_fare'])) ?></td>
                     <td><?= status_badge($p['status']) ?></td>
                     <td>

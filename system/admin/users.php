@@ -22,9 +22,9 @@ if (is_post()) {
 
 $users = db_all('SELECT id, full_name, email, phone, role, status, created_at FROM users ORDER BY created_at DESC LIMIT 200');
 
-$pageTitle = 'Users';
+$pageTitle  = 'User Management';
+$adminShell = true;
 require __DIR__ . '/../includes/header.php';
-require __DIR__ . '/_nav.php';
 ?>
 <section class="card">
     <h2>Platform users (<?= count($users) ?>)</h2>
