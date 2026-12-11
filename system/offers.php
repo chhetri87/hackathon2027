@@ -53,19 +53,153 @@ require __DIR__ . '/includes/header.php';
         <small class="muted">Check back soon for new deals from verified Yatayat operators.</small>
     </section>
 <?php else: ?>
-<section class="offer-grid" data-filter-list="offers">
-    <?php foreach ($offers as $o): ?>
-        <article class="offer-card" data-cat="<?= e($o['cat']) ?>">
-            <div class="offer-top">
-                <span class="why-ic <?= e($o['tone']) ?>" style="width:44px;height:44px;font-size:1.1rem;margin:0"><i class="fa-solid <?= e($o['icon']) ?>"></i></span>
-                <span class="offer-badge"><?= e($o['badge']) ?></span>
+<style>
+.coupon-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 430px));
+    justify-content: center;
+    gap: 18px;
+    margin: 0 auto 44px;
+}
+.coupon-card {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    background: #fff;
+    border: 1px solid #d9e8df;
+    border-radius: 14px;
+    overflow: visible;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, .06);
+    transition: transform .18s ease, box-shadow .18s ease;
+}
+.coupon-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 30px rgba(15, 92, 66, .12);
+}
+.coupon-stub {
+    position: relative;
+    width: 108px;
+    flex-shrink: 0;
+    background: linear-gradient(155deg, #1b7a57, #0f523a);
+    color: #fff;
+    border-radius: 13px 0 0 13px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 10px;
+    text-align: center;
+    border-right: 2px dashed rgba(255, 255, 255, .45);
+}
+.coupon-card[data-cat="discount"] .coupon-stub {
+    background: linear-gradient(155deg, #0d7a8a, #0e5466);
+}
+.coupon-stub::before,
+.coupon-stub::after {
+    content: "";
+    position: absolute;
+    right: -9px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #eef6f0;
+    border: 1px solid #d9e8df;
+    z-index: 2;
+}
+.coupon-stub::before { top: -9px; }
+.coupon-stub::after  { bottom: -9px; }
+.coupon-stub-val {
+    font-size: 1.38rem;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -.02em;
+}
+.coupon-stub-off {
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    opacity: .9;
+    margin-top: 2px;
+}
+.coupon-stub-cat {
+    margin-top: 8px;
+    font-size: .62rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    background: rgba(255, 255, 255, .18);
+    padding: 2px 7px;
+    border-radius: 999px;
+}
+.coupon-body {
+    flex: 1;
+    min-width: 0;
+    padding: 13px 16px 13px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+}
+.coupon-body h3 {
+    margin: 0 0 2px;
+    font-size: .98rem;
+    color: #0f172a;
+    line-height: 1.25;
+}
+.coupon-body p {
+    margin: 0;
+    font-size: .8rem;
+    color: #475569;
+    line-height: 1.35;
+}
+.coupon-meta {
+    font-size: .72rem;
+    color: #64748b;
+    line-height: 1.35;
+}
+.coupon-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed #e2ece6;
+}
+.coupon-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: .82rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    color: #0f5c42;
+    background: #f1faf5;
+    border: 1px dashed #8cc5a6;
+    padding: 4px 10px;
+    border-radius: 8px;
+}
+</style>
+<section class="coupon-grid" data-filter-list="offers">
+    <?php foreach ($offers as $o):
+        $stubVal = $o['type'] === 'percent' ? ($o['value'] . '%') : ('Rs.' . $o['value']);
+    ?>
+        <article class="coupon-card" data-cat="<?= e($o['cat']) ?>">
+            <div class="coupon-stub">
+                <div class="coupon-stub-val"><?= e($stubVal) ?></div>
+                <div class="coupon-stub-off">OFF</div>
+                <span class="coupon-stub-cat"><?= e($o['cat']) ?></span>
             </div>
-            <h3><?= e($o['title']) ?></h3>
-            <p><?= e($o['desc']) ?></p>
-            <small class="muted"><?= e($o['valid']) ?></small>
-            <div class="offer-code-row">
-                <code class="offer-code"><?= e($o['code']) ?></code>
-                <button type="button" class="btn btn-sm btn-solid-pill" data-copy-code="<?= e($o['code']) ?>"><i class="fa-regular fa-copy"></i> Copy</button>
+            <div class="coupon-body">
+                <div>
+                    <h3><?= e($o['title']) ?></h3>
+                    <p><?= e($o['desc']) ?></p>
+                </div>
+                <div class="coupon-meta"><?= e($o['valid']) ?></div>
+                <div class="coupon-foot">
+                    <code class="coupon-code"><?= e($o['code']) ?></code>
+                    <button type="button" class="btn btn-sm btn-solid-pill" style="padding:5px 13px;font-size:.78rem" data-copy-code="<?= e($o['code']) ?>">
+                        <i class="fa-regular fa-copy"></i> Copy
+                    </button>
+                </div>
             </div>
         </article>
     <?php endforeach; ?>

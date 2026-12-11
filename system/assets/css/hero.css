@@ -75,20 +75,73 @@
     height: 100%;
     pointer-events: none;
     z-index: 0;
-    opacity: .92;
+    opacity: 1;
+    filter: brightness(.82) contrast(1.05);
 }
 
-/* Large soft white radial dome behind heading (keeps text crisp over 3D scene) */
+/* Rich black translucent overlay over the 3D scene for crisp white-text contrast */
 .gg-dome {
     position: absolute;
-    left: 50%; top: 56px;
-    transform: translateX(-50%);
-    width: min(980px, 94vw);
-    height: 430px;
-    border-radius: 50%;
-    background: radial-gradient(ellipse at center, rgba(245,249,244,.84) 0%, rgba(245,249,244,.42) 50%, rgba(245,249,244,0) 78%);
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    transform: none;
+    background: linear-gradient(180deg, rgba(0, 0, 0, .54) 0%, rgba(0, 0, 0, .45) 52%, rgba(0, 0, 0, .56) 100%);
     pointer-events: none;
     z-index: 1;
+}
+
+/* Keep transparent top landing navbar links crisp white over the dark hero overlay */
+.site-header.landing-header:not(.scrolled) .main-nav a:not(.nav-cta),
+.site-header.landing-header:not(.scrolled) .main-nav .link-btn,
+.site-header.landing-header:not(.scrolled) .nav-toggle {
+    color: rgba(255, 255, 255, .94);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, .35);
+}
+.site-header.landing-header:not(.scrolled) .main-nav a:not(.nav-cta):hover,
+.site-header.landing-header:not(.scrolled) .main-nav a.active:not(.nav-cta) {
+    color: #6ee7b7;
+}
+
+/* Day / Night Hero 3D Scene Toggle Pill (Home page only) */
+.gg-theme-toggle {
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, .28);
+    background: rgba(15, 23, 42, .35);
+    color: #fef08a;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: .95rem;
+    backdrop-filter: blur(8px);
+    transition: transform .18s ease, background .18s ease, border-color .18s ease;
+    flex-shrink: 0;
+}
+.gg-theme-toggle:hover {
+    transform: scale(1.08);
+    background: rgba(20, 150, 110, .85);
+    color: #fff;
+    border-color: rgba(110, 231, 183, .7);
+}
+.site-header.landing-header.scrolled .gg-theme-toggle {
+    background: rgba(15, 92, 66, .10);
+    border-color: rgba(15, 92, 66, .22);
+    color: #0f5c42;
+}
+
+/* Night Mode ONLY affects the Hero 3D background (rest of the site stays untouched) */
+[data-theme="dark"] .gg-hero {
+    background: #060e16;
+}
+[data-theme="dark"] .gg-3d-bg {
+    filter: brightness(.92) contrast(1.08);
+}
+[data-theme="dark"] .gg-dome {
+    background: linear-gradient(180deg, rgba(4, 10, 18, .40) 0%, rgba(4, 10, 18, .28) 52%, rgba(4, 10, 18, .44) 100%);
 }
 
 /* Very subtle grain texture */
@@ -154,20 +207,22 @@
     font-weight: 600;
     line-height: 1.08;
     letter-spacing: -.025em;
-    color: var(--gg-ink);
+    color: #ffffff;
+    text-shadow: 0 4px 22px rgba(0, 0, 0, .38);
     margin: 0 0 18px;
     animation: ggFadeUp .85s .1s cubic-bezier(.22,1,.36,1) both;
 }
 .gg-title em {
     font-style: italic;
-    color: var(--gg-primary);
+    color: #6ee7b7;
     font-weight: 600;
 }
 
 .gg-subtitle {
     font-size: clamp(1rem, 1.5vw, 1.15rem);
     line-height: 1.65;
-    color: var(--gg-muted);
+    color: rgba(255, 255, 255, .90);
+    text-shadow: 0 2px 12px rgba(0, 0, 0, .35);
     max-width: 630px;
     margin: 0 auto 28px;
     animation: ggFadeUp .85s .2s cubic-bezier(.22,1,.36,1) both;

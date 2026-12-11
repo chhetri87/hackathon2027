@@ -9,7 +9,7 @@
     <div class="gg-blob gg-blob-1" aria-hidden="true"></div>
     <div class="gg-blob gg-blob-2" aria-hidden="true"></div>
     <div class="gg-blob gg-blob-3" aria-hidden="true"></div>
-    <div class="gg-3d-bg" id="ggHeroBus3D" aria-hidden="true"></div>
+    <div class="gg-3d-bg" id="ggHeroBus3D" data-logo-url="<?= e(site_logo_url()) ?>" aria-hidden="true"></div>
     <div class="gg-dome" aria-hidden="true"></div>
     <div class="gg-grain" aria-hidden="true"></div>
 
@@ -41,4 +41,4 @@
         </div>
     </div>
 </section>
-<script type="module" src="<?= e(url('assets/js/hero-bus-3d.js')) ?>"></script>
+<script type="module" src="<?= e(url('assets/js/hero-bus-3d.js')) ?>?v=7"></script>

@@ -1,28 +1,26 @@
 /**
- * Gantabya Interactive 3D Nepali Bus Hero Background
- * Modular Three.js scene:
- *  - buildNepalLandscape(): Himalayas, terraced green hills, village houses, pine trees, clouds
- *  - buildCurvedMountainRoad(): Smooth closed hillside valley CatmullRomCurve3 road with markings & bollards
- *  - buildNepaliBus(): Custom realistic Nepali Yatayat passenger bus (green/white/blue, roof rack, destination board, rotating & steering wheels, headlights, blinking indicators)
- *  - MouseReactiveCamera: Smooth damped mouse parallax + gentle steering influence + auto-return to neutral
- *  - Optional click-on-bus: Brief headlight flash + gentle Web Audio horn (strictly user-initiated, never blocks UI)
+ * Gantabya Photorealistic 3D Nepali Deluxe Coach Bus Hero Background
+ * - Real Gantabya logo livery on bus sides, front emblem & rear
+ * - Translucent tinted panoramic glass revealing real interior passenger seats & warm cabin lighting
+ * - Wheel arches, luggage bay doors, entry door, Nepali license plates, projector LED headlights,
+ *   roof AC unit, marker lights, multi-spoke alloy wheels with lug nuts & brake rotors
+ * - Clean realistic Nepal valley highway with metallic guardrails, sky gradient dome,
+ *   snow-capped Himalayan range & smooth rolling green hills
+ * - Smooth continuous 360° camera orbit + drag-to-orbit + mouse parallax + polite click horn
  */
 (async function initGantabyaHero3D() {
     const container = document.getElementById('ggHeroBus3D');
     const heroEl = container ? container.closest('.gg-hero') : null;
     if (!container || !heroEl) return;
 
-    // Respect reduced motion preference
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         return;
     }
 
-    // Graceful WebGL availability check (fallback stays on existing sage-green CSS background)
     const testCanvas = document.createElement('canvas');
     const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
     if (!gl) return;
 
-    // Load Three.js with dual-CDN fallback so the hero stays rock-solid
     let THREE;
     try {
         THREE = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
@@ -30,20 +28,21 @@
         try {
             THREE = await import('https://unpkg.com/three@0.160.0/build/three.module.js');
         } catch (__) {
-            return; // Graceful fallback to existing sage-green CSS hero
+            return;
         }
     }
 
+    const logoUrl = container.getAttribute('data-logo-url') || '';
     const width0 = heroEl.clientWidth || window.innerWidth;
     const isMobile = width0 < 640;
     const isTablet = width0 >= 640 && width0 < 1024;
-    const maxDpr = isMobile ? 1 : (isTablet ? 1.35 : 1.75);
+    const maxDpr = isMobile ? 1.15 : (isTablet ? 1.5 : 2.0);
 
     // ------------------------------------------------------------------
-    // 1. Renderer, Scene & Soft Daylight Atmosphere
+    // 1. Renderer, Scene, Sky Dome & Automotive Reflection Environment
     // ------------------------------------------------------------------
     const renderer = new THREE.WebGLRenderer({
-        antialias: !isMobile,
+        antialias: true,
         alpha: true,
         powerPreference: 'high-performance',
     });
@@ -60,669 +59,1060 @@
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0xeaf5ef, 0.0112);
+    scene.fog = new THREE.FogExp2(0xedf5f1, 0.0118);
+
+    // Procedural Sky Gradient Texture (soft Himalayan daylight blue -> warm mist horizon)
+    function makeSkyTexture() {
+        const c = document.createElement('canvas');
+        c.width = 32;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 512);
+        g.addColorStop(0.00, '#8cc4e4');
+        g.addColorStop(0.32, '#c5e2f2');
+        g.addColorStop(0.52, '#eaf5f1');
+        g.addColorStop(0.62, '#eef6f0');
+        g.addColorStop(1.00, '#dcece1');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 32, 512);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+    }
+
+    const skyTex = makeSkyTexture();
+    function makeNightSkyTexture() {
+        const c = document.createElement('canvas');
+        c.width = 32;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 512);
+        g.addColorStop(0.00, '#030814');
+        g.addColorStop(0.35, '#0a182c');
+        g.addColorStop(0.55, '#12263a');
+        g.addColorStop(0.75, '#0b1822');
+        g.addColorStop(1.00, '#071118');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 32, 512);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+    }
+    const nightSkyTex = makeNightSkyTexture();
+    const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(120, 32, 20), skyMat);
+    scene.add(skyDome);
+
+    // Night-only 3D Starfield & Glowing Moon
+    const nightExtras = new THREE.Group();
+    const starCount = isMobile ? 160 : 340;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI * 0.42;
+        const r = 104;
+        starPositions[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
+        starPositions[i * 3 + 1] = r * Math.cos(phi) + 4;
+        starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xf1f5ff, size: 0.75, transparent: true, opacity: 0, fog: false });
+    nightExtras.add(new THREE.Points(starGeo, starMat));
+
+    const moonMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3, transparent: true, opacity: 0, fog: false });
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(3.2, 20, 16), moonMat);
+    moon.position.set(-34, 42, -78);
+    nightExtras.add(moon);
+    scene.add(nightExtras);
+
+    // Studio-Daylight PMREM Environment Map for realistic clearcoat & glass reflections
+    let dayEnvTexture = null;
+    (function buildAutomotiveEnvMap() {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envScene = new THREE.Scene();
+        envScene.background = new THREE.Color(0xdceef6);
+
+        const dome = new THREE.Mesh(
+            new THREE.SphereGeometry(24, 24, 16),
+            new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })
+        );
+        envScene.add(dome);
+
+        // Bright sun & soft skybox reflection cards for sharp metallic specular highlights
+        const sunCard = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshBasicMaterial({ color: 0xfffdf5 }));
+        sunCard.position.set(12, 14, 10);
+        sunCard.lookAt(0, 0, 0);
+        envScene.add(sunCard);
+
+        const strip1 = new THREE.Mesh(new THREE.PlaneGeometry(24, 3.5), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        strip1.position.set(0, 12, 0);
+        strip1.rotation.x = Math.PI / 2;
+        envScene.add(strip1);
+
+        const envRT = pmrem.fromScene(envScene, 0.03);
+        dayEnvTexture = envRT.texture;
+        scene.environment = dayEnvTexture;
+        pmrem.dispose();
+    })();
 
     const camera = new THREE.PerspectiveCamera(
-        isMobile ? 48 : 39,
+        isMobile ? 44 : 33,
         heroEl.clientWidth / Math.max(1, heroEl.clientHeight),
-        0.5,
-        240
+        0.2,
+        220
     );
-    const baseCamPos = new THREE.Vector3(0, isMobile ? 11.5 : 9.4, isMobile ? 27 : 23.5);
-    const baseLookAt = new THREE.Vector3(0, 1.4, -4.5);
-    camera.position.copy(baseCamPos);
-    camera.lookAt(baseLookAt);
 
-    // Natural Nepal daylight lighting
-    const hemiLight = new THREE.HemisphereLight(0xdff3ff, 0x7eb38a, 1.15);
-    hemiLight.position.set(0, 40, 0);
+    // Natural golden-daylight Nepal sun + sky hemisphere + cool bounce fill
+    const hemiLight = new THREE.HemisphereLight(0xdff1fc, 0x7ea888, 0.95);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfffaf0, 1.35);
-    sunLight.position.set(26, 36, 22);
+    const sunLight = new THREE.DirectionalLight(0xfff9ec, 1.85);
+    sunLight.position.set(16, 24, 14);
     if (!isMobile) {
         sunLight.castShadow = true;
         sunLight.shadow.mapSize.set(isTablet ? 1024 : 2048, isTablet ? 1024 : 2048);
-        sunLight.shadow.camera.near = 5;
-        sunLight.shadow.camera.far = 110;
-        const d = 34;
-        sunLight.shadow.camera.left = -d;
-        sunLight.shadow.camera.right = d;
-        sunLight.shadow.camera.top = d;
-        sunLight.shadow.camera.bottom = -d;
-        sunLight.shadow.bias = -0.0006;
+        sunLight.shadow.camera.near = 2;
+        sunLight.shadow.camera.far = 65;
+        const sd = 13;
+        sunLight.shadow.camera.left = -sd;
+        sunLight.shadow.camera.right = sd;
+        sunLight.shadow.camera.top = sd;
+        sunLight.shadow.camera.bottom = -sd;
+        sunLight.shadow.bias = -0.0004;
+        sunLight.shadow.radius = 2.5;
     }
     scene.add(sunLight);
 
-    const rimLight = new THREE.DirectionalLight(0xbbe4f7, 0.45);
-    rimLight.position.set(-28, 18, -22);
+    const rimLight = new THREE.DirectionalLight(0xbde3f7, 0.7);
+    rimLight.position.set(-18, 9, -14);
     scene.add(rimLight);
 
     // ------------------------------------------------------------------
-    // 2. Curved Rural Nepal Mountain Road (Closed Valley Loop)
+    // 2. Clean Realistic Nepal Highway & Snow-Capped Himalayan Valley
     // ------------------------------------------------------------------
-    const roadWaypoints = [
-        new THREE.Vector3(-22, 0.35,  3.2),
-        new THREE.Vector3(-11, 0.20,  5.6),
-        new THREE.Vector3(  0, 0.15,  4.2),
-        new THREE.Vector3( 11, 0.30,  5.4),
-        new THREE.Vector3( 21, 0.85,  1.2),
-        new THREE.Vector3( 24, 1.85, -7.8),
-        new THREE.Vector3( 15, 2.55, -15.2),
-        new THREE.Vector3(  2, 2.75, -17.0),
-        new THREE.Vector3(-12, 2.45, -15.4),
-        new THREE.Vector3(-23, 1.65, -8.5),
-    ];
-    const roadCurve = new THREE.CatmullRomCurve3(roadWaypoints, true, 'catmullrom', 0.5);
+    const envGroup = new THREE.Group();
+    scene.add(envGroup);
 
-    function buildCurvedMountainRoad(curve) {
-        const group = new THREE.Group();
-        const segs = isMobile ? 140 : 240;
-        const roadWidth = 3.1;
-        const shoulderWidth = 3.95;
-
-        function buildRibbon(width, yOffset, material, receiveShadow = true) {
-            const positions = [];
-            const uvs = [];
-            const indices = [];
-            const up = new THREE.Vector3(0, 1, 0);
-
-            for (let i = 0; i <= segs; i++) {
-                const u = i / segs;
-                const pt = curve.getPointAt(u);
-                const tan = curve.getTangentAt(u).normalize();
-                const right = new THREE.Vector3().crossVectors(tan, up).normalize();
-
-                const leftPt = pt.clone().addScaledVector(right, -width * 0.5);
-                const rightPt = pt.clone().addScaledVector(right, width * 0.5);
-                positions.push(
-                    leftPt.x, leftPt.y + yOffset, leftPt.z,
-                    rightPt.x, rightPt.y + yOffset, rightPt.z
-                );
-                uvs.push(0, u * 40, 1, u * 40);
-
-                if (i < segs) {
-                    const a = i * 2;
-                    const b = a + 1;
-                    const c = a + 2;
-                    const d = a + 3;
-                    indices.push(a, c, b, b, c, d);
-                }
-            }
-
-            const geom = new THREE.BufferGeometry();
-            geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-            geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-            geom.setIndex(indices);
-            geom.computeVertexNormals();
-
-            const mesh = new THREE.Mesh(geom, material);
-            mesh.receiveShadow = receiveShadow;
-            return mesh;
+    // Procedural subtle meadow grass ground texture
+    function makeGrassTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#c8dfc9';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 1800; i++) {
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(82,135,96,0.09)' : 'rgba(235,247,236,0.12)';
+            ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 2);
         }
-
-        // Earth / gravel shoulder beneath asphalt
-        const shoulderMat = new THREE.MeshStandardMaterial({
-            color: 0xc2c9b8,
-            roughness: 0.96,
-            metalness: 0.0,
-        });
-        group.add(buildRibbon(shoulderWidth, -0.04, shoulderMat, true));
-
-        // Asphalt surface with procedural crisp center dashes & subtle edge lines
-        const roadCanvas = document.createElement('canvas');
-        roadCanvas.width = 256;
-        roadCanvas.height = 512;
-        const rctx = roadCanvas.getContext('2d');
-        rctx.fillStyle = '#475561';
-        rctx.fillRect(0, 0, 256, 512);
-        // Subtle tarmac speckle
-        rctx.fillStyle = 'rgba(255,255,255,0.035)';
-        for (let i = 0; i < 450; i++) {
-            rctx.fillRect(Math.random() * 256, Math.random() * 512, 2, 2);
-        }
-        // Soft edge lines
-        rctx.fillStyle = 'rgba(241, 245, 249, 0.55)';
-        rctx.fillRect(14, 0, 5, 512);
-        rctx.fillRect(237, 0, 5, 512);
-        // Center dashed line
-        rctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        for (let y = 24; y < 512; y += 96) {
-            rctx.fillRect(124, y, 8, 48);
-        }
-        const roadTex = new THREE.CanvasTexture(roadCanvas);
-        roadTex.wrapS = THREE.RepeatWrapping;
-        roadTex.wrapT = THREE.RepeatWrapping;
-        roadTex.colorSpace = THREE.SRGBColorSpace;
-        roadTex.anisotropy = 4;
-
-        const asphaltMat = new THREE.MeshStandardMaterial({
-            map: roadTex,
-            roughness: 0.86,
-            metalness: 0.04,
-        });
-        group.add(buildRibbon(roadWidth, 0.02, asphaltMat, true));
-
-        // Nepali hillside road safety bollards (white with red top band)
-        const bollardCount = isMobile ? 20 : 34;
-        const postGeo = new THREE.CylinderGeometry(0.08, 0.1, 0.52, 8);
-        const postWhite = new THREE.MeshStandardMaterial({ color: 0xf4f7f5, roughness: 0.65 });
-        const capGeo = new THREE.CylinderGeometry(0.083, 0.083, 0.14, 8);
-        const capRed = new THREE.MeshStandardMaterial({ color: 0xdc4a38, roughness: 0.55 });
-        const up = new THREE.Vector3(0, 1, 0);
-
-        for (let i = 0; i < bollardCount; i++) {
-            const u = i / bollardCount;
-            const pt = curve.getPointAt(u);
-            const tan = curve.getTangentAt(u).normalize();
-            const right = new THREE.Vector3().crossVectors(tan, up).normalize();
-            const side = (i % 2 === 0) ? 1 : -1;
-            const pos = pt.clone().addScaledVector(right, side * (roadWidth * 0.5 + 0.32));
-
-            const post = new THREE.Mesh(postGeo, postWhite);
-            post.position.set(pos.x, pos.y + 0.24, pos.z);
-            post.castShadow = !isMobile;
-            const cap = new THREE.Mesh(capGeo, capRed);
-            cap.position.y = 0.16;
-            post.add(cap);
-            group.add(post);
-        }
-
-        return group;
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(28, 28);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
     }
 
-    const roadGroup = buildCurvedMountainRoad(roadCurve);
-    scene.add(roadGroup);
+    const groundTex = makeGrassTexture();
+    const ground = new THREE.Mesh(
+        new THREE.CircleGeometry(105, 64),
+        new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.96, metalness: 0.0 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.03;
+    ground.receiveShadow = true;
+    envGroup.add(ground);
 
-    // ------------------------------------------------------------------
-    // 3. Scenic Rural Nepal Landscape (Hills, Himalayas, Village, Trees)
-    // ------------------------------------------------------------------
-    function distanceToRoad(x, z, samples) {
-        let minDist = Infinity;
-        let nearestY = 0;
-        for (let i = 0; i < samples.length; i++) {
-            const dx = x - samples[i].x;
-            const dz = z - samples[i].z;
-            const d2 = dx * dx + dz * dz;
-            if (d2 < minDist) {
-                minDist = d2;
-                nearestY = samples[i].y;
-            }
-        }
-        return { dist: Math.sqrt(minDist), roadY: nearestY };
-    }
-
-    const roadSamples = [];
-    for (let i = 0; i < 120; i++) {
-        roadSamples.push(roadCurve.getPointAt(i / 120));
-    }
-
-    function terrainHeight(x, z) {
-        const { dist, roadY } = distanceToRoad(x, z, roadSamples);
-        // Natural rolling Nepali hills
-        const baseHills =
-            Math.sin(x * 0.085) * Math.cos(z * 0.075) * 1.9 +
-            Math.sin(x * 0.045 + 1.4) * 1.45 +
-            Math.max(0, (-z - 14) * 0.22);
-
-        // Smoothly flatten terrain to match road elevation within road corridor
-        const blend = THREE.MathUtils.smoothstep(dist, 2.2, 6.2);
-        return THREE.MathUtils.lerp(roadY - 0.12, baseHills, blend);
-    }
-
-    function buildNepalLandscape() {
-        const group = new THREE.Group();
-
-        // Sculpted sage-green valley & terraced hills
-        const tSegs = isMobile ? 48 : 88;
-        const terrainGeo = new THREE.PlaneGeometry(150, 120, tSegs, tSegs);
-        terrainGeo.rotateX(-Math.PI / 2);
-        const pos = terrainGeo.attributes.position;
-        const colors = new Float32Array(pos.count * 3);
-        const cLow = new THREE.Color(0xcce4cc);
-        const cMid = new THREE.Color(0x8ec29b);
-        const cHigh = new THREE.Color(0x52936f);
-        const tmpC = new THREE.Color();
+    // Realistic 360° Snow-Capped Himalayan Mountain Range + Rolling Green Foothills
+    function buildMountainRing(radius, baseH, ampH, freq, lowColor, highColor, snowLine) {
+        const segs = 160;
+        const geo = new THREE.CylinderGeometry(radius, radius, 1, segs, 6, true);
+        const pos = geo.attributes.position;
+        const cols = new Float32Array(pos.count * 3);
+        const cLow = new THREE.Color(lowColor);
+        const cHigh = new THREE.Color(highColor);
+        const cSnow = new THREE.Color(0xf8fcff);
+        const tmp = new THREE.Color();
 
         for (let i = 0; i < pos.count; i++) {
-            const x = pos.getX(i);
-            const z = pos.getZ(i) - 16;
-            const y = terrainHeight(x, z);
-            pos.setXYZ(i, x, y, z);
+            const rawY = pos.getY(i); // -0.5 to +0.5
+            const frac = rawY + 0.5;  // 0 at base, 1 at crest
+            const angle = Math.atan2(pos.getZ(i), pos.getX(i));
+            const ridge =
+                baseH +
+                Math.sin(angle * freq + 0.4) * ampH +
+                Math.sin(angle * (freq * 2.2) + 1.9) * (ampH * 0.48) +
+                Math.cos(angle * (freq * 4.1) - 0.7) * (ampH * 0.22);
+            const y = Math.max(-0.5, frac * Math.max(2.0, ridge) - 0.4);
+            pos.setY(i, y);
 
-            const t = THREE.MathUtils.clamp((y + 1.2) / 7.5, 0, 1);
-            if (t < 0.5) {
-                tmpC.copy(cLow).lerp(cMid, t * 2);
+            if (snowLine && frac > snowLine) {
+                const st = THREE.MathUtils.clamp((frac - snowLine) / (1 - snowLine), 0, 1);
+                tmp.copy(cHigh).lerp(cSnow, Math.pow(st, 0.75));
             } else {
-                tmpC.copy(cMid).lerp(cHigh, (t - 0.5) * 2);
+                tmp.copy(cLow).lerp(cHigh, frac);
             }
-            colors[i * 3] = tmpC.r;
-            colors[i * 3 + 1] = tmpC.g;
-            colors[i * 3 + 2] = tmpC.b;
+            cols[i * 3] = tmp.r;
+            cols[i * 3 + 1] = tmp.g;
+            cols[i * 3 + 2] = tmp.b;
         }
-        terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        terrainGeo.computeVertexNormals();
-
-        const terrainMat = new THREE.MeshStandardMaterial({
-            vertexColors: true,
-            roughness: 0.94,
-            metalness: 0.0,
-        });
-        const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
-        terrainMesh.receiveShadow = true;
-        group.add(terrainMesh);
-
-        // Distant Himalayan Mountain Silhouettes (snow-capped peaks)
-        const himalayaGroup = new THREE.Group();
-        const peaks = [
-            { x: -48, z: -64, r: 22, h: 26 },
-            { x: -25, z: -72, r: 26, h: 33 },
-            { x:  -2, z: -76, r: 28, h: 36 },
-            { x:  23, z: -70, r: 25, h: 31 },
-            { x:  47, z: -62, r: 22, h: 25 },
-            { x: -64, z: -54, r: 19, h: 20 },
-            { x:  65, z: -52, r: 20, h: 22 },
-        ];
-        const rockMat = new THREE.MeshStandardMaterial({
-            color: 0x9abfd0,
-            roughness: 0.95,
-            flatShading: true,
-        });
-        const snowMat = new THREE.MeshStandardMaterial({
-            color: 0xf7fbfe,
-            roughness: 0.72,
-            flatShading: true,
-        });
-
-        peaks.forEach((pk, idx) => {
-            const mGeo = new THREE.ConeGeometry(pk.r, pk.h, 6);
-            const mMesh = new THREE.Mesh(mGeo, rockMat);
-            mMesh.position.set(pk.x, pk.h * 0.42 - 1, pk.z);
-            mMesh.rotation.y = idx * 0.65;
-            himalayaGroup.add(mMesh);
-
-            const capGeo = new THREE.ConeGeometry(pk.r * 0.42, pk.h * 0.42, 6);
-            const capMesh = new THREE.Mesh(capGeo, snowMat);
-            capMesh.position.set(pk.x, pk.h * 0.71 - 0.85, pk.z);
-            capMesh.rotation.y = idx * 0.65;
-            himalayaGroup.add(capMesh);
-        });
-        group.add(himalayaGroup);
-
-        // Midground Lush Green Hills (silhouette ridges)
-        const ridgeMat = new THREE.MeshStandardMaterial({
-            color: 0x6ea884,
-            roughness: 0.92,
-            flatShading: true,
-        });
-        const ridges = [
-            { x: -34, z: -34, r: 16, h: 11 },
-            { x: -12, z: -38, r: 19, h: 13 },
-            { x:  14, z: -36, r: 18, h: 12.5 },
-            { x:  36, z: -32, r: 16, h: 10.5 },
-        ];
-        ridges.forEach((rg, i) => {
-            const g = new THREE.ConeGeometry(rg.r, rg.h, 7);
-            const m = new THREE.Mesh(g, ridgeMat);
-            m.position.set(rg.x, rg.h * 0.35 - 0.5, rg.z);
-            m.rotation.y = i * 0.9;
-            group.add(m);
-        });
-
-        // Traditional Nepali Village Houses
-        function createVillageHouse(scale, roofColor) {
-            const h = new THREE.Group();
-            const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.88 });
-            const baseMat = new THREE.MeshStandardMaterial({ color: 0xb9825c, roughness: 0.92 });
-            const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.75 });
-            const winMat  = new THREE.MeshStandardMaterial({ color: 0x3b4d44, roughness: 0.4 });
-
-            // Mud-ochre lower plinth
-            const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.55, 1.6), baseMat);
-            plinth.position.y = 0.275;
-            plinth.castShadow = !isMobile;
-            plinth.receiveShadow = true;
-            h.add(plinth);
-
-            // Whitewashed upper wall
-            const walls = new THREE.Mesh(new THREE.BoxGeometry(2.04, 1.05, 1.54), wallMat);
-            walls.position.y = 1.05;
-            walls.castShadow = !isMobile;
-            walls.receiveShadow = true;
-            h.add(walls);
-
-            // Sloped pitched roof
-            const roof = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.95, 4), roofMat);
-            roof.position.y = 2.02;
-            roof.rotation.y = Math.PI / 4;
-            roof.scale.set(1.05, 1, 0.85);
-            roof.castShadow = !isMobile;
-            h.add(roof);
-
-            // Tiny windows
-            [-0.48, 0.48].forEach((wx) => {
-                const win = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.08), winMat);
-                win.position.set(wx, 1.05, 0.77);
-                h.add(win);
-            });
-
-            h.scale.setScalar(scale);
-            return h;
-        }
-
-        const houseSpots = isMobile
-            ? [
-                { x: -12, z: -6.5, s: 0.85, rot: 0.4, c: 0xc86d51 },
-                { x:  12, z: -7.0, s: 0.88, rot: -0.5, c: 0x4b778d },
-                { x:   0, z: -22.5, s: 0.95, rot: 0.15, c: 0xb85d43 },
-              ]
-            : [
-                { x: -12.5, z: -6.2, s: 0.90, rot: 0.35, c: 0xc86d51 },
-                { x:  -8.2, z: -8.6, s: 0.78, rot: 0.15, c: 0x5c7c89 },
-                { x:  11.5, z: -6.4, s: 0.92, rot: -0.45, c: 0xb85d43 },
-                { x:  15.5, z: -9.5, s: 0.76, rot: -0.7, c: 0x4b778d },
-                { x:  -1.5, z: -22.8, s: 0.95, rot: 0.1, c: 0xc86d51 },
-                { x:   4.2, z: -23.5, s: 0.82, rot: -0.2, c: 0x627c6c },
-              ];
-
-        houseSpots.forEach((hs) => {
-            const house = createVillageHouse(hs.s, hs.c);
-            const y = terrainHeight(hs.x, hs.z);
-            house.position.set(hs.x, y - 0.05, hs.z);
-            house.rotation.y = hs.rot;
-            group.add(house);
-        });
-
-        // Pine & Hill Trees (placed outside the road corridor)
-        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.95 });
-        const pineMat1 = new THREE.MeshStandardMaterial({ color: 0x2e7d5b, roughness: 0.88, flatShading: true });
-        const pineMat2 = new THREE.MeshStandardMaterial({ color: 0x3f8f69, roughness: 0.88, flatShading: true });
-
-        function createPineTree(scale, alt) {
-            const t = new THREE.Group();
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.9, 6), trunkMat);
-            trunk.position.y = 0.45;
-            t.add(trunk);
-
-            const mat = alt ? pineMat2 : pineMat1;
-            const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.88, 1.55, 7), mat);
-            c1.position.y = 1.45;
-            c1.castShadow = !isMobile;
-            t.add(c1);
-
-            const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.25, 7), mat);
-            c2.position.y = 2.35;
-            c2.castShadow = !isMobile;
-            t.add(c2);
-
-            t.scale.setScalar(scale);
-            return t;
-        }
-
-        // Deterministic seeded placement so trees never spawn on the road
-        let seed = 42;
-        function rand() {
-            seed = (seed * 16807) % 2147483647;
-            return (seed - 1) / 2147483646;
-        }
-        const treeTarget = isMobile ? 28 : (isTablet ? 52 : 76);
-        let placed = 0;
-        let attempts = 0;
-        while (placed < treeTarget && attempts < 500) {
-            attempts++;
-            const tx = (rand() - 0.5) * 68;
-            const tz = -30 + rand() * 44;
-            const { dist } = distanceToRoad(tx, tz, roadSamples);
-            if (dist < 3.6) continue;
-            // Avoid blocking the immediate center camera lens
-            if (Math.abs(tx) < 6 && tz > 7) continue;
-
-            const ty = terrainHeight(tx, tz);
-            const tree = createPineTree(0.75 + rand() * 0.65, placed % 2 === 0);
-            tree.position.set(tx, ty - 0.08, tz);
-            tree.rotation.y = rand() * Math.PI * 2;
-            group.add(tree);
-            placed++;
-        }
-
-        // Soft drifting clouds
-        const cloudGroup = new THREE.Group();
-        const cloudMat = new THREE.MeshStandardMaterial({
-            color: 0xffffff,
-            roughness: 0.95,
-            transparent: true,
-            opacity: 0.72,
-        });
-        const cloudSpecs = [
-            { x: -24, y: 17.5, z: -38, s: 1.4 },
-            { x:   4, y: 19.5, z: -46, s: 1.7 },
-            { x:  28, y: 16.8, z: -34, s: 1.3 },
-        ];
-        cloudSpecs.forEach((cs) => {
-            const c = new THREE.Group();
-            [[-1.4, 0, 0, 1.1], [0, 0.45, 0, 1.45], [1.45, 0.05, 0, 1.05]].forEach(([cx, cy, cz, cr]) => {
-                const puff = new THREE.Mesh(new THREE.SphereGeometry(cr, 10, 8), cloudMat);
-                puff.position.set(cx, cy, cz);
-                puff.scale.set(1.25, 0.72, 0.9);
-                c.add(puff);
-            });
-            c.position.set(cs.x, cs.y, cs.z);
-            c.scale.setScalar(cs.s);
-            c.userData.speed = 0.25 + Math.random() * 0.2;
-            cloudGroup.add(c);
-        });
-        group.add(cloudGroup);
-
-        return { group, cloudGroup };
+        geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        geo.computeVertexNormals();
+        return new THREE.Mesh(
+            geo,
+            new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.95,
+                metalness: 0.0,
+                side: THREE.BackSide,
+            })
+        );
     }
 
-    const { group: landscapeGroup, cloudGroup } = buildNepalLandscape();
-    scene.add(landscapeGroup);
+    // Far snow-capped Himalayas (360° panoramic horizon)
+    envGroup.add(buildMountainRing(84, 15.5, 7.5, 5, 0x8eaec4, 0x6f93ad, 0.58));
+    // Mid lush green Nepali foothills
+    envGroup.add(buildMountainRing(56, 6.2, 3.2, 6, 0x8ab896, 0x5c9472, null));
+
+    // Realistic Textured Asphalt Highway with Tire Tracks, Curb & Metallic Guardrails
+    const roadCanvas = document.createElement('canvas');
+    roadCanvas.width = 512;
+    roadCanvas.height = 512;
+    const rctx = roadCanvas.getContext('2d');
+    const rg = rctx.createLinearGradient(0, 0, 512, 0);
+    rg.addColorStop(0.00, '#7c878d');
+    rg.addColorStop(0.05, '#3b444c');
+    rg.addColorStop(0.26, '#323a41'); // subtle tire wear track
+    rg.addColorStop(0.50, '#3a434b');
+    rg.addColorStop(0.74, '#323a41'); // subtle tire wear track
+    rg.addColorStop(0.95, '#3b444c');
+    rg.addColorStop(1.00, '#7c878d');
+    rctx.fillStyle = rg;
+    rctx.fillRect(0, 0, 512, 512);
+    // Fine asphalt mineral grain
+    for (let i = 0; i < 2400; i++) {
+        rctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.045)';
+        rctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+    }
+    // Crisp white shoulder lines
+    rctx.fillStyle = 'rgba(248, 250, 252, 0.82)';
+    rctx.fillRect(32, 0, 10, 512);
+    rctx.fillRect(470, 0, 10, 512);
+    // Center dashed lane divider
+    rctx.fillStyle = 'rgba(254, 240, 138, 0.88)';
+    for (let y = 20; y < 512; y += 128) {
+        rctx.fillRect(250, y, 12, 62);
+    }
+
+    const roadTex = new THREE.CanvasTexture(roadCanvas);
+    roadTex.wrapS = THREE.RepeatWrapping;
+    roadTex.wrapT = THREE.RepeatWrapping;
+    roadTex.repeat.set(1, 24);
+    roadTex.colorSpace = THREE.SRGBColorSpace;
+    roadTex.anisotropy = 8;
+
+    const roadMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(6.4, 150),
+        new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.82, metalness: 0.05 })
+    );
+    roadMesh.rotation.x = -Math.PI / 2;
+    roadMesh.position.y = 0.005;
+    roadMesh.receiveShadow = true;
+    envGroup.add(roadMesh);
+
+    // Concrete road shoulders + sleek galvanized highway guardrails streaming smoothly
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xcbd5df, roughness: 0.35, metalness: 0.72 });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0.5 });
+    const refMat  = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.45 });
+
+    [-3.55, 3.55].forEach((gx) => {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 140), railMat);
+        beam.position.set(gx, 0.56, 0);
+        beam.castShadow = !isMobile;
+        envGroup.add(beam);
+    });
+
+    const streamingPosts = [];
+    const postGeo = new THREE.BoxGeometry(0.10, 0.72, 0.08);
+    const refGeo  = new THREE.BoxGeometry(0.11, 0.09, 0.04);
+    const postCount = isMobile ? 14 : 24;
+    const postSpan = 120;
+    for (let i = 0; i < postCount; i++) {
+        const z = -postSpan / 2 + (i / postCount) * postSpan;
+        [-3.62, 3.62].forEach((gx) => {
+            const p = new THREE.Mesh(postGeo, postMat);
+            p.position.set(gx, 0.36, z);
+            const r = new THREE.Mesh(refGeo, refMat);
+            r.position.set(gx > 0 ? -0.04 : 0.04, 0.20, 0);
+            p.add(r);
+            envGroup.add(p);
+            streamingPosts.push(p);
+        });
+    }
+
+    // Realistic Streaming Nepali Village Houses & Lush Roadside Jungles
+    const streamingScenery = [];
+    const scenerySpan = 130;
+
+    const barkMat   = new THREE.MeshStandardMaterial({ color: 0x5c4230, roughness: 0.94 });
+    const leafMats  = [
+        new THREE.MeshStandardMaterial({ color: 0x1f5e3e, roughness: 0.86 }),
+        new THREE.MeshStandardMaterial({ color: 0x2b754e, roughness: 0.85 }),
+        new THREE.MeshStandardMaterial({ color: 0x3b865a, roughness: 0.88 }),
+        new THREE.MeshStandardMaterial({ color: 0x1b4d36, roughness: 0.88 }),
+    ];
+    const rockMat   = new THREE.MeshStandardMaterial({ color: 0x7c8680, roughness: 0.94 });
+    const wallCream = new THREE.MeshStandardMaterial({ color: 0xf4eee2, roughness: 0.88 });
+    const wallOchre = new THREE.MeshStandardMaterial({ color: 0xb57952, roughness: 0.92 });
+    const woodDark  = new THREE.MeshStandardMaterial({ color: 0x4a3325, roughness: 0.85 });
+    const winGlow   = new THREE.MeshStandardMaterial({ color: 0x334740, emissive: 0xffe4a0, emissiveIntensity: 0.28, roughness: 0.3 });
+    const roofColors = [0xa84b36, 0x3f6478, 0x7e4c3a, 0x2f6853];
+
+    function createBroadleafTree(scale, matIdx) {
+        const t = new THREE.Group();
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 2.2, 8), barkMat);
+        trunk.position.y = 1.1;
+        trunk.castShadow = !isMobile;
+        t.add(trunk);
+
+        const m1 = leafMats[matIdx % leafMats.length];
+        const m2 = leafMats[(matIdx + 1) % leafMats.length];
+        [
+            [ 0.00, 2.85,  0.00, 1.35, m1],
+            [-0.75, 2.45,  0.40, 0.95, m2],
+            [ 0.78, 2.50, -0.35, 0.98, m1],
+            [ 0.15, 3.55,  0.15, 0.92, m2],
+            [-0.35, 2.65, -0.70, 0.88, m1],
+        ].forEach(([cx, cy, cz, cr, cm]) => {
+            const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(cr, 1), cm);
+            puff.position.set(cx, cy, cz);
+            puff.scale.set(1.12, 0.88, 1.08);
+            puff.castShadow = !isMobile;
+            t.add(puff);
+        });
+        t.scale.setScalar(scale);
+        return t;
+    }
+
+    function createHimalayanPine(scale, matIdx) {
+        const t = new THREE.Group();
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.18, 2.4, 7), barkMat);
+        trunk.position.y = 1.2;
+        trunk.castShadow = !isMobile;
+        t.add(trunk);
+
+        const mat = leafMats[matIdx % leafMats.length];
+        [
+            [1.65, 1.45, 1.65],
+            [2.45, 1.20, 1.50],
+            [3.20, 0.92, 1.35],
+            [3.85, 0.62, 1.15],
+        ].forEach(([py, r, h]) => {
+            const tier = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), mat);
+            tier.position.y = py;
+            tier.castShadow = !isMobile;
+            t.add(tier);
+        });
+        t.scale.setScalar(scale);
+        return t;
+    }
+
+    function createBush(scale, matIdx) {
+        const b = new THREE.Group();
+        const m = leafMats[matIdx % leafMats.length];
+        [[-0.45, 0.35, 0, 0.55], [0.1, 0.48, 0.15, 0.68], [0.55, 0.32, -0.1, 0.50]].forEach(([bx, by, bz, br]) => {
+            const s = new THREE.Mesh(new THREE.IcosahedronGeometry(br, 1), m);
+            s.position.set(bx, by, bz);
+            s.scale.set(1.2, 0.78, 1.1);
+            b.add(s);
+        });
+        b.scale.setScalar(scale);
+        return b;
+    }
+
+    function createNepaliHouse(scale, roofHex) {
+        const h = new THREE.Group();
+        const roofMat = new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.72, metalness: 0.12 });
+
+        // Stone/mud ochre lower floor
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.15, 2.7), wallOchre);
+        plinth.position.y = 0.575;
+        plinth.castShadow = !isMobile;
+        plinth.receiveShadow = true;
+        h.add(plinth);
+
+        // Whitewashed upper story
+        const upper = new THREE.Mesh(new THREE.BoxGeometry(3.52, 1.55, 2.62), wallCream);
+        upper.position.y = 1.92;
+        upper.castShadow = !isMobile;
+        upper.receiveShadow = true;
+        h.add(upper);
+
+        // Wooden veranda deck & posts on front
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.12, 0.75), woodDark);
+        deck.position.set(0, 1.16, 1.62);
+        h.add(deck);
+        [-1.65, -0.55, 0.55, 1.65].forEach((px) => {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.16, 0.09), woodDark);
+            post.position.set(px, 0.58, 1.92);
+            h.add(post);
+        });
+
+        // Realistic pitched gabled roof with overhanging eaves
+        const roofShape = new THREE.Shape();
+        roofShape.moveTo(-2.15, 0);
+        roofShape.lineTo(2.15, 0);
+        roofShape.lineTo(0, 1.38);
+        roofShape.closePath();
+        const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 3.35, bevelEnabled: false });
+        roofGeo.translate(0, 0, -1.675);
+        const roof = new THREE.Mesh(roofGeo, roofMat);
+        roof.position.y = 2.66;
+        roof.castShadow = !isMobile;
+        h.add(roof);
+
+        // Wooden door + framed windows on front & sides
+        const door = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.02, 0.08), woodDark);
+        door.position.set(0, 0.52, 1.35);
+        h.add(door);
+
+        [-1.05, 0, 1.05].forEach((wx) => {
+            const frame = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.62, 0.09), woodDark);
+            frame.position.set(wx, 1.95, 1.32);
+            h.add(frame);
+            const pane = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.50, 0.11), winGlow);
+            pane.position.set(wx, 1.95, 1.32);
+            h.add(pane);
+        });
+
+        h.scale.setScalar(scale);
+        return h;
+    }
+
+    // Deterministic seeded layout for balanced village clusters & lush jungle along both sides
+    let sSeed = 1337;
+    function sRand() {
+        sSeed = (sSeed * 16807) % 2147483647;
+        return (sSeed - 1) / 2147483646;
+    }
+
+    // Place Nepali village houses along left & right hillsides
+    const houseCount = isMobile ? 6 : 12;
+    for (let i = 0; i < houseCount; i++) {
+        const side = (i % 2 === 0) ? -1 : 1;
+        const hx = side * (11.5 + sRand() * 14);
+        const hz = -scenerySpan / 2 + (i / houseCount) * scenerySpan + (sRand() - 0.5) * 6;
+        const house = createNepaliHouse(0.85 + sRand() * 0.35, roofColors[i % roofColors.length]);
+        house.position.set(hx, 0, hz);
+        // Face generally toward the highway
+        house.rotation.y = (side > 0 ? -Math.PI / 2 : Math.PI / 2) + (sRand() - 0.5) * 0.45;
+        envGroup.add(house);
+        streamingScenery.push(house);
+    }
+
+    // Place dense lush jungle trees (mix of broadleaf & Himalayan pines)
+    const treeCount = isMobile ? 34 : (isTablet ? 64 : 92);
+    for (let i = 0; i < treeCount; i++) {
+        const side = (i % 2 === 0) ? -1 : 1;
+        const tx = side * (6.2 + sRand() * 26);
+        const tz = -scenerySpan / 2 + sRand() * scenerySpan;
+        const sc = 0.8 + sRand() * 0.85;
+        const tree = (i % 3 === 0) ? createHimalayanPine(sc, i) : createBroadleafTree(sc, i);
+        tree.position.set(tx, 0, tz);
+        tree.rotation.y = sRand() * Math.PI * 2;
+        envGroup.add(tree);
+        streamingScenery.push(tree);
+    }
+
+    // Place roadside jungle bushes & mossy boulders along the grass shoulder
+    const bushCount = isMobile ? 20 : 42;
+    for (let i = 0; i < bushCount; i++) {
+        const side = (i % 2 === 0) ? -1 : 1;
+        const bx = side * (4.6 + sRand() * 6.5);
+        const bz = -scenerySpan / 2 + sRand() * scenerySpan;
+        const bush = createBush(0.75 + sRand() * 0.75, i);
+        bush.position.set(bx, 0, bz);
+        bush.rotation.y = sRand() * Math.PI * 2;
+        envGroup.add(bush);
+        streamingScenery.push(bush);
+
+        if (i % 4 === 0) {
+            const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45 + sRand() * 0.35, 0), rockMat);
+            rock.position.set(bx + side * 0.8, 0.22, bz + 0.9);
+            rock.scale.set(1.3, 0.65, 1.0);
+            envGroup.add(rock);
+            streamingScenery.push(rock);
+        }
+    }
 
     // ------------------------------------------------------------------
-    // 4. Realistic Custom 3D Nepali Passenger Bus
+    // 3. Photorealistic 3D Nepali Deluxe Coach Bus with Gantabya Logo
     // ------------------------------------------------------------------
-    function buildNepaliBus() {
+    function buildRealNepaliCoach() {
         const busRoot = new THREE.Group();
         const chassis = new THREE.Group();
         busRoot.add(chassis);
 
-        // Materials — authentic Nepali Yatayat green, white & subtle sky-blue accents
-        const bodyWhite = new THREE.MeshStandardMaterial({ color: 0xf7fbf8, roughness: 0.36, metalness: 0.08 });
-        const bodyGreen = new THREE.MeshStandardMaterial({ color: 0x257353, roughness: 0.38, metalness: 0.12 });
-        const accentBlue = new THREE.MeshStandardMaterial({ color: 0x3898c9, roughness: 0.34, metalness: 0.18 });
-        const accentGold = new THREE.MeshStandardMaterial({ color: 0xe3a02b, roughness: 0.4, metalness: 0.25 });
-        const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e353d, roughness: 0.12, metalness: 0.55 });
-        const darkMetal = new THREE.MeshStandardMaterial({ color: 0x273138, roughness: 0.55, metalness: 0.45 });
-        const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd9e2e6, roughness: 0.2, metalness: 0.85 });
-        const tireMat = new THREE.MeshStandardMaterial({ color: 0x1f2428, roughness: 0.9, metalness: 0.05 });
+        const L = 8.4;   // Authentic full-size deluxe coach length
+        const W = 2.38;  // Standard coach width
 
-        // Lower green hull
-        const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.62, 4.38), bodyGreen);
-        lowerBody.position.set(0, 0.64, 0);
-        lowerBody.castShadow = !isMobile;
-        lowerBody.receiveShadow = true;
-        chassis.add(lowerBody);
+        // High-craft Automotive PBR Materials
+        const paintWhite = new THREE.MeshPhysicalMaterial({
+            color: 0xf9fcf9,
+            roughness: 0.18,
+            metalness: 0.06,
+            clearcoat: 0.95,
+            clearcoatRoughness: 0.10,
+        });
+        const paintGreen = new THREE.MeshPhysicalMaterial({
+            color: 0x1b6649,
+            roughness: 0.20,
+            metalness: 0.22,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.08,
+        });
+        const accentTeal = new THREE.MeshPhysicalMaterial({
+            color: 0x2a9d8f,
+            roughness: 0.22,
+            metalness: 0.25,
+            clearcoat: 0.9,
+        });
+        const accentGold = new THREE.MeshStandardMaterial({
+            color: 0xeab308,
+            roughness: 0.28,
+            metalness: 0.55,
+        });
+        // Realistic tinted panoramic glass (translucent so real interior seats show through!)
+        const glassMat = new THREE.MeshPhysicalMaterial({
+            color: 0x0f242c,
+            roughness: 0.05,
+            metalness: 0.10,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.04,
+            transparent: true,
+            opacity: 0.72,
+        });
+        const darkTrim = new THREE.MeshStandardMaterial({ color: 0x1c252c, roughness: 0.48, metalness: 0.35 });
+        const rubberMat = new THREE.MeshStandardMaterial({ color: 0x14181b, roughness: 0.92, metalness: 0.04 });
+        const alloyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.14, metalness: 0.92 });
+        const rotorMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.8 });
+        const seatMat  = new THREE.MeshStandardMaterial({ color: 0x1f5f46, roughness: 0.82 });
+        const headMat  = new THREE.MeshStandardMaterial({ color: 0xe6efe9, roughness: 0.85 });
 
-        // Upper white passenger cabin
-        const upperBody = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.78, 4.30), bodyWhite);
-        upperBody.position.set(0, 1.32, -0.02);
-        upperBody.castShadow = !isMobile;
-        upperBody.receiveShadow = true;
-        chassis.add(upperBody);
+        // Helper: Rounded aerodynamic coach section extruded across X
+        function makeCoachSection(yMin, yMax, halfLen, width, bevel, frontRake) {
+            const shape = new THREE.Shape();
+            const r = 0.24;
+            shape.moveTo(-halfLen + r, yMin);
+            shape.lineTo(halfLen - r, yMin);
+            shape.quadraticCurveTo(halfLen, yMin, halfLen, yMin + r);
+            shape.lineTo(halfLen - frontRake, yMax - r);
+            shape.quadraticCurveTo(halfLen - frontRake - 0.04, yMax, halfLen - frontRake - r - 0.04, yMax);
+            shape.lineTo(-halfLen + r, yMax);
+            shape.quadraticCurveTo(-halfLen, yMax, -halfLen, yMax - r);
+            shape.lineTo(-halfLen, yMin + r);
+            shape.quadraticCurveTo(-halfLen, yMin, -halfLen + r, yMin);
 
-        // Subtle sky-blue & gold Nepali Yatayat side stripes
-        const blueStripe = new THREE.Mesh(new THREE.BoxGeometry(1.545, 0.11, 4.36), accentBlue);
-        blueStripe.position.set(0, 0.94, 0);
-        chassis.add(blueStripe);
+            const geo = new THREE.ExtrudeGeometry(shape, {
+                depth: width - bevel * 2,
+                bevelEnabled: true,
+                bevelThickness: bevel,
+                bevelSize: bevel,
+                bevelSegments: 5,
+                curveSegments: 14,
+            });
+            geo.translate(0, 0, -(width - bevel * 2) / 2);
+            geo.rotateY(-Math.PI / 2);
+            geo.computeVertexNormals();
+            return geo;
+        }
 
-        const goldStripe = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.045, 4.36), accentGold);
-        goldStripe.position.set(0, 0.86, 0);
+        // 1) Lower emerald-green body & luggage bay deck (y: 0.56 -> 1.50)
+        const lowerHull = new THREE.Mesh(makeCoachSection(0.56, 1.50, L / 2, W, 0.08, 0.06), paintGreen);
+        lowerHull.castShadow = !isMobile;
+        lowerHull.receiveShadow = true;
+        chassis.add(lowerHull);
+
+        // 2) Upper roof crown & structural pillars (leaving true hollow interior cabin for seats!)
+        const roofCrown = new THREE.Mesh(makeCoachSection(2.54, 2.94, L / 2 - 0.16, W - 0.04, 0.12, 0.10), paintGreen);
+        roofCrown.castShadow = !isMobile;
+        roofCrown.receiveShadow = true;
+        chassis.add(roofCrown);
+
+        // Rear solid engine/cabin bulkhead + white upper corners
+        const rearWall = new THREE.Mesh(new THREE.BoxGeometry(W - 0.06, 1.12, 0.34), paintWhite);
+        rearWall.position.set(0, 2.04, -L / 2 + 0.22);
+        rearWall.castShadow = !isMobile;
+        chassis.add(rearWall);
+
+        // Front A-pillars & lower windshield cowl
+        const frontCowl = new THREE.Mesh(new THREE.BoxGeometry(W - 0.04, 0.34, 0.24), paintWhite);
+        frontCowl.position.set(0, 1.56, L / 2 - 0.16);
+        chassis.add(frontCowl);
+
+        // White side beltline trim + teal & gold swooshes
+        const whiteBelt = new THREE.Mesh(new THREE.BoxGeometry(W + 0.025, 0.16, L - 0.30), paintWhite);
+        whiteBelt.position.set(0, 1.50, -0.02);
+        chassis.add(whiteBelt);
+
+        const tealStripe = new THREE.Mesh(new THREE.BoxGeometry(W + 0.032, 0.09, L - 0.34), accentTeal);
+        tealStripe.position.set(0, 1.38, -0.02);
+        chassis.add(tealStripe);
+
+        const goldStripe = new THREE.Mesh(new THREE.BoxGeometry(W + 0.036, 0.035, L - 0.32), accentGold);
+        goldStripe.position.set(0, 1.30, -0.02);
         chassis.add(goldStripe);
 
-        // Rounded roof cap
-        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.1, 4.18), bodyWhite);
-        roof.position.set(0, 1.74, -0.02);
-        chassis.add(roof);
+        // Under-floor luggage bay panel seams & chrome latch handles
+        for (let lz = -1.2; lz <= 1.2; lz += 1.2) {
+            const seam = new THREE.Mesh(new THREE.BoxGeometry(W + 0.02, 0.72, 0.018), darkTrim);
+            seam.position.set(0, 0.94, lz);
+            chassis.add(seam);
+        }
+        [-0.6, 0.6].forEach((hz) => {
+            [-1, 1].forEach((dir) => {
+                const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.16), alloyMat);
+                handle.position.set(dir * (W / 2 + 0.015), 0.76, hz);
+                chassis.add(handle);
+            });
+        });
 
-        // Nepali roof luggage carrier rack
-        const rackGroup = new THREE.Group();
-        const railGeoLong = new THREE.CylinderGeometry(0.022, 0.022, 3.1, 6);
-        railGeoLong.rotateX(Math.PI / 2);
-        [-0.58, 0.58].forEach((rx) => {
-            const rail = new THREE.Mesh(railGeoLong, chromeMat);
-            rail.position.set(rx, 1.88, -0.2);
-            rackGroup.add(rail);
-            for (let rz = -1.5; rz <= 1.1; rz += 0.65) {
-                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.14, 6), darkMetal);
-                post.position.set(rx, 1.81, rz);
-                rackGroup.add(post);
+        // Sculpted dark wheel-well arch surrounds
+        const archGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.08, 20, 1, false, 0, Math.PI);
+        archGeo.rotateZ(Math.PI / 2);
+        [2.52, -2.35].forEach((wz) => {
+            [-1, 1].forEach((dir) => {
+                const arch = new THREE.Mesh(archGeo, darkTrim);
+                arch.position.set(dir * (W / 2 + 0.005), 0.54, wz);
+                arch.rotation.y = dir > 0 ? 0 : Math.PI;
+                chassis.add(arch);
+            });
+        });
+
+        // 3) REAL INTERIOR PASSENGER CABIN (visible through tinted glass!)
+        const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(W - 0.24, 0.08, L - 0.8), darkTrim);
+        floorMesh.position.set(0, 1.54, -0.05);
+        chassis.add(floorMesh);
+
+        // 6 rows of 2+2 cushioned passenger seats with white headrests
+        for (let row = 0; row < 6; row++) {
+            const sz = -2.65 + row * 0.96;
+            [-0.76, -0.34, 0.34, 0.76].forEach((sx) => {
+                const back = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.62, 0.10), seatMat);
+                back.position.set(sx, 1.98, sz);
+                back.rotation.x = -0.12;
+                chassis.add(back);
+                const head = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.16, 0.11), headMat);
+                head.position.set(sx, 2.30, sz - 0.03);
+                chassis.add(head);
+            });
+        }
+        // Driver seat & dashboard console + steering wheel
+        const dash = new THREE.Mesh(new THREE.BoxGeometry(W - 0.32, 0.34, 0.52), darkTrim);
+        dash.position.set(0, 1.66, L / 2 - 0.52);
+        chassis.add(dash);
+        const steering = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.025, 8, 18), darkTrim);
+        steering.position.set(0.62, 1.88, L / 2 - 0.72);
+        steering.rotation.x = 0.65;
+        chassis.add(steering);
+
+        // Soft warm interior ceiling light strip
+        const cabinLightBar = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.04, L - 1.4),
+            new THREE.MeshBasicMaterial({ color: 0xfff8e1 })
+        );
+        cabinLightBar.position.set(0, 2.52, -0.1);
+        chassis.add(cabinLightBar);
+
+        // 4) Flush Translucent Panoramic Windows + Slim Pillars + Entry Door
+        [-1, 1].forEach((dir) => {
+            const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.96, L - 0.92), glassMat);
+            sideGlass.position.set(dir * (W / 2 - 0.01), 2.06, -0.10);
+            chassis.add(sideGlass);
+        });
+        for (let pz = -3.35; pz <= 3.15; pz += 1.08) {
+            const pillar = new THREE.Mesh(new THREE.BoxGeometry(W + 0.012, 0.98, 0.075), darkTrim);
+            pillar.position.set(0, 2.06, pz);
+            chassis.add(pillar);
+        }
+
+        // Front-left pneumatic passenger entry door frame
+        const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.88, 0.86), darkTrim);
+        doorFrame.position.set(-W / 2 - 0.005, 1.54, 3.22);
+        chassis.add(doorFrame);
+        const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.45, 0.70), glassMat);
+        doorGlass.position.set(-W / 2 - 0.006, 1.66, 3.22);
+        chassis.add(doorGlass);
+
+        // Front raked panoramic windshield + twin wipers
+        const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(W - 0.16, 1.06, 0.05), glassMat);
+        frontGlass.position.set(0, 2.06, L / 2 - 0.15);
+        frontGlass.rotation.x = -0.14;
+        chassis.add(frontGlass);
+
+        [-0.46, 0.46].forEach((wx) => {
+            const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.026, 0.025), darkTrim);
+            wiper.position.set(wx, 1.60, L / 2 - 0.05);
+            wiper.rotation.z = 0.16;
+            chassis.add(wiper);
+        });
+
+        // Rear tinted window
+        const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(W - 0.34, 0.78, 0.05), glassMat);
+        rearGlass.position.set(0, 2.12, -L / 2 + 0.04);
+        chassis.add(rearGlass);
+
+        // 5) REAL GANTABYA LOGO LIVERY (Sides, Front Emblem & Rear!)
+        function createLogoLiveryTexture(logoImg) {
+            const c = document.createElement('canvas');
+            c.width = 1024;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.clearRect(0, 0, 1024, 256);
+
+            // Clean sleek white rounded pill badge so the real Gantabya logo pops sharply on emerald green
+            const rx = 44, ry = 28, rw = 936, rh = 200, rad = 46;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+            ctx.beginPath();
+            ctx.moveTo(rx + rad, ry);
+            ctx.lineTo(rx + rw - rad, ry);
+            ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + rad);
+            ctx.lineTo(rx + rw, ry + rh - rad);
+            ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - rad, ry + rh);
+            ctx.lineTo(rx + rad, ry + rh);
+            ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - rad);
+            ctx.lineTo(rx, ry + rad);
+            ctx.quadraticCurveTo(rx, ry, rx + rad, ry);
+            ctx.closePath();
+            ctx.fill();
+
+            if (logoImg) {
+                const maxW = 360, maxH = 152;
+                const scale = Math.min(maxW / logoImg.width, maxH / logoImg.height);
+                const dw = logoImg.width * scale;
+                const dh = logoImg.height * scale;
+                ctx.drawImage(logoImg, rx + 42, ry + (rh - dh) / 2, dw, dh);
+                ctx.fillStyle = '#0f3d2c';
+                ctx.font = '800 56px Inter, system-ui, sans-serif';
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('GANTABYA', rx + 42 + dw + 34, ry + rh * 0.42);
+                ctx.fillStyle = '#257353';
+                ctx.font = '700 28px Inter, system-ui, sans-serif';
+                ctx.fillText('NEPAL DELUXE YATAYAT', rx + 42 + dw + 36, ry + rh * 0.72);
+            } else {
+                ctx.fillStyle = '#0f3d2c';
+                ctx.font = '800 72px Inter, system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('GANTABYA YATAYAT', 512, 128);
             }
-        });
-        const crossGeo = new THREE.CylinderGeometry(0.018, 0.018, 1.16, 6);
-        crossGeo.rotateZ(Math.PI / 2);
-        [-1.7, -0.8, 0.1, 1.0, 1.32].forEach((cz) => {
-            const bar = new THREE.Mesh(crossGeo, chromeMat);
-            bar.position.set(0, 1.86, cz);
-            rackGroup.add(bar);
-        });
-        chassis.add(rackGroup);
 
-        // Front windshield (wide & slightly angled)
-        const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.56, 0.06), glassMat);
-        windshield.position.set(0, 1.30, 2.14);
-        windshield.rotation.x = -0.10;
-        chassis.add(windshield);
+            const tex = new THREE.CanvasTexture(c);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = 8;
+            return tex;
+        }
 
-        // Front destination board ("GANTABYA · KATHMANDU")
-        const boardCanvas = document.createElement('canvas');
-        boardCanvas.width = 256;
-        boardCanvas.height = 48;
-        const bctx = boardCanvas.getContext('2d');
-        bctx.fillStyle = '#0f2d22';
-        bctx.fillRect(0, 0, 256, 48);
-        bctx.strokeStyle = '#38bdf8';
-        bctx.lineWidth = 4;
-        bctx.strokeRect(3, 3, 250, 42);
-        bctx.fillStyle = '#fef08a';
-        bctx.font = 'bold 21px sans-serif';
-        bctx.textAlign = 'center';
-        bctx.textBaseline = 'middle';
-        bctx.fillText('GANTABYA YATAYAT', 128, 25);
-        const boardTex = new THREE.CanvasTexture(boardCanvas);
-        boardTex.colorSpace = THREE.SRGBColorSpace;
-        const boardMat = new THREE.MeshStandardMaterial({
-            map: boardTex,
-            emissive: 0x3b3210,
-            emissiveIntensity: 0.45,
-            roughness: 0.35,
+        function createFrontLogoPlate(logoImg) {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 160;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, 512, 160);
+            if (logoImg) {
+                const scale = Math.min(440 / logoImg.width, 130 / logoImg.height);
+                const dw = logoImg.width * scale;
+                const dh = logoImg.height * scale;
+                ctx.drawImage(logoImg, (512 - dw) / 2, (160 - dh) / 2, dw, dh);
+            } else {
+                ctx.fillStyle = '#1b6649';
+                ctx.font = '800 62px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('GANTABYA', 256, 82);
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        }
+
+        const sideLogoMat = new THREE.MeshBasicMaterial({ map: createLogoLiveryTexture(null), transparent: true });
+        const frontLogoMat = new THREE.MeshBasicMaterial({ map: createFrontLogoPlate(null) });
+
+        // Place side logo panels on both sides
+        [-1, 1].forEach((dir) => {
+            const decal = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.82), sideLogoMat);
+            decal.position.set(dir * (W / 2 + 0.022), 0.96, -0.05);
+            decal.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+            chassis.add(decal);
         });
-        const destBoard = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.17, 0.05), boardMat);
-        destBoard.position.set(0, 1.63, 2.13);
+
+        // Front & rear Gantabya logo badges
+        const frontBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.30), frontLogoMat);
+        frontBadge.position.set(0, 1.38, L / 2 + 0.028);
+        chassis.add(frontBadge);
+
+        const rearBadge = new THREE.Mesh(new THREE.PlaneGeometry(1.10, 0.34), frontLogoMat);
+        rearBadge.position.set(0, 1.36, -L / 2 - 0.025);
+        rearBadge.rotation.y = Math.PI;
+        chassis.add(rearBadge);
+
+        // Load actual uploaded Gantabya site logo image asynchronously and swap textures live!
+        if (logoUrl) {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                sideLogoMat.map = createLogoLiveryTexture(img);
+                sideLogoMat.needsUpdate = true;
+                frontLogoMat.map = createFrontLogoPlate(img);
+                frontLogoMat.needsUpdate = true;
+            };
+            img.src = logoUrl;
+        }
+
+        // Illuminated LED Front Destination Matrix
+        const destCanvas = document.createElement('canvas');
+        destCanvas.width = 512;
+        destCanvas.height = 72;
+        const dctx = destCanvas.getContext('2d');
+        dctx.fillStyle = '#091712';
+        dctx.fillRect(0, 0, 512, 72);
+        dctx.fillStyle = '#fde047';
+        dctx.font = '700 32px monospace';
+        dctx.textAlign = 'center';
+        dctx.textBaseline = 'middle';
+        dctx.fillText('KATHMANDU  →  POKHARA', 256, 38);
+        const destTex = new THREE.CanvasTexture(destCanvas);
+        destTex.colorSpace = THREE.SRGBColorSpace;
+        const destBoard = new THREE.Mesh(
+            new THREE.BoxGeometry(1.74, 0.22, 0.05),
+            new THREE.MeshStandardMaterial({ map: destTex, emissive: 0x453b10, emissiveIntensity: 0.65 })
+        );
+        destBoard.position.set(0, 2.66, L / 2 - 0.25);
+        destBoard.rotation.x = -0.14;
         chassis.add(destBoard);
 
-        // Side passenger windows (5 panes per side)
-        for (let wz = -1.55; wz <= 1.35; wz += 0.72) {
-            const pane = new THREE.Mesh(new THREE.BoxGeometry(1.505, 0.46, 0.58), glassMat);
-            pane.position.set(0, 1.34, wz);
-            chassis.add(pane);
+        // Nepali Commercial Red-and-White Number Plates (Front & Rear)
+        function makePlateTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 64;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#111827';
+            ctx.fillRect(0, 0, 256, 64);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(4, 4, 248, 56);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '800 30px monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('BA 2 KHA 7874', 128, 34);
+            const tex = new THREE.CanvasTexture(c);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
         }
-        // Rear window
-        const rearWin = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.44, 0.06), glassMat);
-        rearWin.position.set(0, 1.36, -2.16);
-        chassis.add(rearWin);
+        const plateMat = new THREE.MeshBasicMaterial({ map: makePlateTexture() });
+        const fPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.16), plateMat);
+        fPlate.position.set(0, 0.66, L / 2 + 0.14);
+        chassis.add(fPlate);
+        const rPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.16), plateMat);
+        rPlate.position.set(0, 0.72, -L / 2 - 0.08);
+        rPlate.rotation.y = Math.PI;
+        chassis.add(rPlate);
 
-        // Front grille & bumpers
-        const grille = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.24, 0.06), darkMetal);
-        grille.position.set(0, 0.68, 2.19);
+        // Roof AC Unit + Chrome Roof Rails + Top Marker Lights
+        const acPod = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.24, 2.35), paintGreen);
+        acPod.position.set(0, 3.04, 0.25);
+        acPod.castShadow = !isMobile;
+        chassis.add(acPod);
+        const acGrille = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.05, 2.02), darkTrim);
+        acGrille.position.set(0, 3.16, 0.25);
+        chassis.add(acGrille);
+
+        const railGeo = new THREE.CylinderGeometry(0.025, 0.025, 5.8, 8);
+        railGeo.rotateX(Math.PI / 2);
+        [-0.92, 0.92].forEach((rx) => {
+            const rail = new THREE.Mesh(railGeo, alloyMat);
+            rail.position.set(rx, 2.98, -0.35);
+            chassis.add(rail);
+        });
+
+        // Front Grille, Bumpers, Mirrors, Projector Headlights & Fog Lights
+        const grille = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.34, 0.07), darkTrim);
+        grille.position.set(0, 0.96, L / 2 + 0.01);
         chassis.add(grille);
+        for (let gy = 0.86; gy <= 1.06; gy += 0.065) {
+            const slat = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.018, 0.085), alloyMat);
+            slat.position.set(0, gy, L / 2 + 0.014);
+            chassis.add(slat);
+        }
 
-        const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.16, 0.18), darkMetal);
-        frontBumper.position.set(0, 0.36, 2.22);
-        chassis.add(frontBumper);
+        const fBumper = new THREE.Mesh(new THREE.BoxGeometry(W + 0.06, 0.26, 0.22), darkTrim);
+        fBumper.position.set(0, 0.58, L / 2 + 0.03);
+        chassis.add(fBumper);
 
-        const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.15, 0.14), darkMetal);
-        rearBumper.position.set(0, 0.36, -2.21);
-        chassis.add(rearBumper);
+        const rBumper = new THREE.Mesh(new THREE.BoxGeometry(W + 0.04, 0.24, 0.16), darkTrim);
+        rBumper.position.set(0, 0.58, -L / 2 - 0.01);
+        chassis.add(rBumper);
 
-        // Side mirrors
-        [-0.84, 0.84].forEach((mx) => {
-            const arm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.03, 0.03), darkMetal);
-            arm.position.set(mx * 0.94, 1.32, 2.02);
-            chassis.add(arm);
-            const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.11), darkMetal);
-            mirror.position.set(mx, 1.24, 2.04);
-            chassis.add(mirror);
+        // Aerodynamic curved coach wing mirrors
+        [-1, 1].forEach((dir) => {
+            const armTop = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.04), darkTrim);
+            armTop.position.set(dir * (W / 2 + 0.14), 2.34, L / 2 - 0.18);
+            chassis.add(armTop);
+            const housing = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.44, 0.15), darkTrim);
+            housing.position.set(dir * (W / 2 + 0.28), 2.14, L / 2 - 0.12);
+            chassis.add(housing);
         });
 
-        // Headlights (with controllable emissive intensity for flash on click)
+        // Crystal LED Projector Headlights + Fog Lights
         const headlightMat = new THREE.MeshStandardMaterial({
-            color: 0xfff8dc,
-            emissive: 0xffe9a3,
-            emissiveIntensity: 0.9,
-            roughness: 0.2,
+            color: 0xffffff,
+            emissive: 0xfff5d6,
+            emissiveIntensity: 1.35,
+            roughness: 0.08,
         });
-        [-0.54, 0.54].forEach((hx) => {
-            const hl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.13, 0.06), headlightMat);
-            hl.position.set(hx, 0.60, 2.19);
+        [-0.88, 0.88].forEach((hx) => {
+            const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.20, 0.05), darkTrim);
+            bezel.position.set(hx, 0.94, L / 2 + 0.01);
+            chassis.add(bezel);
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.065), headlightMat);
+            hl.position.set(hx, 0.94, L / 2 + 0.016);
             chassis.add(hl);
+            const fog = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 14), headlightMat);
+            fog.rotation.x = Math.PI / 2;
+            fog.position.set(hx * 0.95, 0.62, L / 2 + 0.13);
+            chassis.add(fog);
         });
 
-        // Soft headlight glow cones
         const beamMat = new THREE.MeshBasicMaterial({
-            color: 0xfff6d1,
+            color: 0xfff7cc,
             transparent: true,
-            opacity: 0.08,
+            opacity: 0.03,
             depthWrite: false,
+            blending: THREE.AdditiveBlending,
             side: THREE.DoubleSide,
         });
-        const beamGeo = new THREE.ConeGeometry(0.55, 2.6, 12, 1, true);
+        const beamGeo = new THREE.ConeGeometry(1.75, 11.5, 20, 1, true);
         beamGeo.rotateX(-Math.PI / 2);
-        [-0.54, 0.54].forEach((hx) => {
+        [-0.88, 0.88].forEach((hx) => {
             const beam = new THREE.Mesh(beamGeo, beamMat);
-            beam.position.set(hx, 0.56, 3.45);
+            beam.position.set(hx, 0.72, L / 2 + 5.75);
             chassis.add(beam);
         });
 
-        // Blinking turn-signal indicators (left & right, front & rear)
-        const indLeftMat = new THREE.MeshStandardMaterial({
-            color: 0xf59e0b,
-            emissive: 0xff8c00,
-            emissiveIntensity: 0.15,
-            roughness: 0.3,
+        // Full-power 3D SpotLights mounted at front headlights (dramatically light up dark highway at night!)
+        const headSpotLights = [];
+        [-0.88, 0.88].forEach((hx) => {
+            const spot = new THREE.SpotLight(0xfff5d6, 0, 62, Math.PI / 3.3, 0.48, 1.1);
+            spot.position.set(hx, 0.96, L / 2 + 0.12);
+            const target = new THREE.Object3D();
+            target.position.set(hx * 0.6, -0.2, L / 2 + 22);
+            chassis.add(target);
+            spot.target = target;
+            chassis.add(spot);
+            headSpotLights.push(spot);
         });
-        const indRightMat = new THREE.MeshStandardMaterial({
-            color: 0xf59e0b,
-            emissive: 0xff8c00,
-            emissiveIntensity: 0.15,
-            roughness: 0.3,
-        });
-        const indGeo = new THREE.BoxGeometry(0.11, 0.09, 0.06);
-        const fL = new THREE.Mesh(indGeo, indLeftMat);  fL.position.set( 0.68, 0.60, 2.19); chassis.add(fL);
-        const rL = new THREE.Mesh(indGeo, indLeftMat);  rL.position.set( 0.66, 0.58, -2.20); chassis.add(rL);
-        const fR = new THREE.Mesh(indGeo, indRightMat); fR.position.set(-0.68, 0.60, 2.19); chassis.add(fR);
-        const rR = new THREE.Mesh(indGeo, indRightMat); rR.position.set(-0.66, 0.58, -2.20); chassis.add(rR);
 
-        // Rear red taillights
+        // Bright ground glow pool directly in front of the headlights for unmistakable night illumination
+        const poolCanvas = document.createElement('canvas');
+        poolCanvas.width = 256;
+        poolCanvas.height = 512;
+        const pctx = poolCanvas.getContext('2d');
+        const pg = pctx.createRadialGradient(128, 420, 12, 128, 280, 240);
+        pg.addColorStop(0.0, 'rgba(255, 248, 210, 0.95)');
+        pg.addColorStop(0.45, 'rgba(255, 242, 185, 0.42)');
+        pg.addColorStop(1.0, 'rgba(255, 240, 175, 0)');
+        pctx.fillStyle = pg;
+        pctx.fillRect(0, 0, 256, 512);
+        const roadGlowMat = new THREE.MeshBasicMaterial({
+            map: new THREE.CanvasTexture(poolCanvas),
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+        });
+        const roadGlow = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 16.5), roadGlowMat);
+        roadGlow.rotation.x = -Math.PI / 2;
+        roadGlow.position.set(0, 0.03, L / 2 + 7.8);
+        chassis.add(roadGlow);
+
+        // Warm Interior Cabin PointLight (glows brightly through tinted windows at night)
+        const cabinLight = new THREE.PointLight(0xffe6a3, 0, 10, 1.4);
+        cabinLight.position.set(0, 2.32, 0.1);
+        chassis.add(cabinLight);
+
+        // Amber Turn-Signal Indicators & Roof Marker Lights
+        const indMat = new THREE.MeshStandardMaterial({
+            color: 0xf59e0b,
+            emissive: 0xff8c00,
+            emissiveIntensity: 0.18,
+            roughness: 0.2,
+        });
+        const indGeo = new THREE.BoxGeometry(0.14, 0.11, 0.065);
+        [
+            [ 1.09, 0.94,  L / 2 + 0.015],
+            [-1.09, 0.94,  L / 2 + 0.015],
+            [ 1.04, 0.96, -L / 2 - 0.02],
+            [-1.04, 0.96, -L / 2 - 0.02],
+        ].forEach(([ix, iy, iz]) => {
+            const ind = new THREE.Mesh(indGeo, indMat);
+            ind.position.set(ix, iy, iz);
+            chassis.add(ind);
+        });
+
+        // Rear LED Taillight Clusters + High-Mount Brake Strip
         const tailMat = new THREE.MeshStandardMaterial({
             color: 0xdc2626,
             emissive: 0xef4444,
-            emissiveIntensity: 0.65,
-            roughness: 0.3,
+            emissiveIntensity: 1.0,
+            roughness: 0.18,
         });
-        [-0.50, 0.50].forEach((tx) => {
-            const tl = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.11, 0.06), tailMat);
-            tl.position.set(tx, 0.58, -2.20);
+        [-0.82, 0.82].forEach((tx) => {
+            const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.06), tailMat);
+            tl.position.set(tx, 0.96, -L / 2 - 0.018);
             chassis.add(tl);
         });
+        const hiBrake = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.055, 0.05), tailMat);
+        hiBrake.position.set(0, 2.74, -L / 2 + 0.05);
+        chassis.add(hiBrake);
 
-        // 4 Rotating Wheels (front 2 inside steer pivots)
-        const wheelRadius = 0.34;
-        const tireGeo = new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.24, 18);
-        tireGeo.rotateZ(Math.PI / 2);
-        const rimGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.255, 12);
+        // Soft Contact Ground Shadow under Bus
+        const aoCanvas = document.createElement('canvas');
+        aoCanvas.width = 256;
+        aoCanvas.height = 512;
+        const actx = aoCanvas.getContext('2d');
+        const ag = actx.createRadialGradient(128, 256, 36, 128, 256, 126);
+        ag.addColorStop(0, 'rgba(12, 28, 20, 0.44)');
+        ag.addColorStop(0.65, 'rgba(12, 28, 20, 0.18)');
+        ag.addColorStop(1, 'rgba(12, 28, 20, 0)');
+        actx.fillStyle = ag;
+        actx.fillRect(0, 0, 256, 512);
+        const aoPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(W + 1.2, L + 1.3),
+            new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(aoCanvas), transparent: true, depthWrite: false })
+        );
+        aoPlane.rotation.x = -Math.PI / 2;
+        aoPlane.position.y = 0.018;
+        busRoot.add(aoPlane);
+
+        // 6) Realistic Multi-Spoke Alloy Wheels (wider dual-style rear tires + lug nuts + rotors)
+        const wheelRadius = 0.52;
+        const frontTireGeo = new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.34, 30);
+        frontTireGeo.rotateZ(Math.PI / 2);
+        const rearTireGeo = new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.46, 30);
+        rearTireGeo.rotateZ(Math.PI / 2);
+        const rimGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.36, 22);
         rimGeo.rotateZ(Math.PI / 2);
-        const spokeGeo = new THREE.BoxGeometry(0.27, 0.05, 0.30);
+        const rotorGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.37, 18);
+        rotorGeo.rotateZ(Math.PI / 2);
+        const hubGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.40, 14);
+        hubGeo.rotateZ(Math.PI / 2);
+        const spokeGeo = new THREE.BoxGeometry(0.375, 0.048, 0.54);
 
         const wheelsSpin = [];
         const frontPivots = [];
@@ -731,26 +1121,28 @@
             const pivot = new THREE.Group();
             pivot.position.set(x, wheelRadius, z);
 
-            const spinGroup = new THREE.Group();
-            const tire = new THREE.Mesh(tireGeo, tireMat);
+            const spin = new THREE.Group();
+            const tire = new THREE.Mesh(isFront ? frontTireGeo : rearTireGeo, rubberMat);
             tire.castShadow = !isMobile;
-            spinGroup.add(tire);
-            spinGroup.add(new THREE.Mesh(rimGeo, chromeMat));
-            spinGroup.add(new THREE.Mesh(spokeGeo, darkMetal));
-            const spoke2 = new THREE.Mesh(spokeGeo, darkMetal);
-            spoke2.rotation.x = Math.PI / 2;
-            spinGroup.add(spoke2);
-
-            pivot.add(spinGroup);
+            spin.add(tire);
+            spin.add(new THREE.Mesh(rimGeo, alloyMat));
+            spin.add(new THREE.Mesh(rotorGeo, rotorMat));
+            spin.add(new THREE.Mesh(hubGeo, darkTrim));
+            for (let s = 0; s < 5; s++) {
+                const sp = new THREE.Mesh(spokeGeo, alloyMat);
+                sp.rotation.x = (s * Math.PI) / 5;
+                spin.add(sp);
+            }
+            pivot.add(spin);
             busRoot.add(pivot);
-            wheelsSpin.push(spinGroup);
+            wheelsSpin.push(spin);
             if (isFront) frontPivots.push(pivot);
         }
 
-        makeWheel(-0.76,  1.32, true);
-        makeWheel( 0.76,  1.32, true);
-        makeWheel(-0.76, -1.28, false);
-        makeWheel( 0.76, -1.28, false);
+        makeWheel(-W / 2 + 0.14,  2.52, true);
+        makeWheel( W / 2 - 0.14,  2.52, true);
+        makeWheel(-W / 2 + 0.18, -2.35, false);
+        makeWheel( W / 2 - 0.18, -2.35, false);
 
         return {
             root: busRoot,
@@ -760,50 +1152,67 @@
             wheelRadius,
             headlightMat,
             beamMat,
-            indLeftMat,
-            indRightMat,
+            roadGlowMat,
+            tailMat,
+            indMat,
+            headSpotLights,
+            cabinLight,
         };
     }
 
-    const bus = buildNepaliBus();
+    const bus = buildRealNepaliCoach();
     scene.add(bus.root);
 
     // ------------------------------------------------------------------
-    // 5. Mouse-Reactive Camera & Bus Interaction State
+    // 4. Smooth 360° Orbital Camera + Mouse Parallax + Drag 360° + Horn
     // ------------------------------------------------------------------
-    const mouseTarget = { x: 0, y: 0 };
-    const mouseSmooth = { x: 0, y: 0 };
-    let lastMouseMoveAt = 0;
+    let orbitAngle = 0.68;
+    let userOrbitOffset = 0;
+    let targetOrbitOffset = 0;
+    let mouseNormX = 0;
+    let mouseNormY = 0;
+    let smoothMouseX = 0;
+    let smoothMouseY = 0;
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartOffset = 0;
+    let lastMoveAt = 0;
     let isPointerInside = false;
+
+    const orbitRadius = isMobile ? 15.2 : (isTablet ? 13.8 : 13.0);
+    const baseCamY = isMobile ? 4.3 : 3.55;
+    const lookTarget = new THREE.Vector3(0, 1.48, 0);
 
     function onPointerMove(ev) {
         const rect = heroEl.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return;
-        const nx = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-        const ny = ((ev.clientY - rect.top) / rect.height) * 2 - 1;
-        mouseTarget.x = THREE.MathUtils.clamp(nx, -1, 1);
-        mouseTarget.y = THREE.MathUtils.clamp(ny, -1, 1);
-        lastMouseMoveAt = performance.now();
+        mouseNormX = THREE.MathUtils.clamp(((ev.clientX - rect.left) / rect.width) * 2 - 1, -1, 1);
+        mouseNormY = THREE.MathUtils.clamp(((ev.clientY - rect.top) / rect.height) * 2 - 1, -1, 1);
+        lastMoveAt = performance.now();
         isPointerInside = true;
+
+        if (isDragging) {
+            targetOrbitOffset = dragStartOffset - (ev.clientX - dragStartX) * 0.008;
+        }
     }
 
+    function onPointerDown(ev) {
+        if (ev.target && ev.target.closest('a, button, input, select, textarea, form, .gg-search-panel, .gg-cta-row')) {
+            return;
+        }
+        isDragging = true;
+        dragStartX = ev.clientX;
+        dragStartOffset = targetOrbitOffset;
+    }
+
+    function onPointerUp() { isDragging = false; }
     function onPointerLeave() {
         isPointerInside = false;
-        mouseTarget.x = 0;
-        mouseTarget.y = 0;
+        isDragging = false;
+        mouseNormX = 0;
+        mouseNormY = 0;
     }
 
-    function onTouchMove(ev) {
-        if (!ev.touches || !ev.touches.length) return;
-        const rect = heroEl.getBoundingClientRect();
-        const t = ev.touches[0];
-        mouseTarget.x = THREE.MathUtils.clamp(((t.clientX - rect.left) / rect.width) * 2 - 1, -1, 1) * 0.5;
-        mouseTarget.y = THREE.MathUtils.clamp(((t.clientY - rect.top) / rect.height) * 2 - 1, -1, 1) * 0.4;
-        lastMouseMoveAt = performance.now();
-        isPointerInside = true;
-    }
-
-    // Optional interactive click on bus: brief headlight flash + short polite Nepali bus horn
     const raycaster = new THREE.Raycaster();
     const clickNdc = new THREE.Vector2();
     let flashUntil = 0;
@@ -822,54 +1231,66 @@
                 osc.type = 'triangle';
                 osc.frequency.setValueAtTime(freq, now);
                 gain.gain.setValueAtTime(0.0001, now);
-                gain.gain.exponentialRampToValueAtTime(0.055, now + 0.03);
-                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+                gain.gain.exponentialRampToValueAtTime(0.05, now + 0.03);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
                 osc.connect(gain);
                 gain.connect(audioCtx.destination);
                 osc.start(now);
-                osc.stop(now + 0.30);
+                osc.stop(now + 0.28);
             });
         } catch (_) {}
     }
 
     function onHeroClick(ev) {
-        // Never interfere with navbar, CTA buttons, links, inputs, or search form
-        if (ev.target && ev.target.closest('a, button, input, select, textarea, form, .gg-search-card, .gg-cta-row')) {
+        if (ev.target && ev.target.closest('a, button, input, select, textarea, form, .gg-search-panel, .gg-cta-row')) {
             return;
         }
         const rect = heroEl.getBoundingClientRect();
         clickNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
         clickNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(clickNdc, camera);
-        const hits = raycaster.intersectObject(bus.root, true);
-        if (hits.length > 0) {
+        if (raycaster.intersectObject(bus.root, true).length > 0) {
             flashUntil = performance.now() + 450;
             playPoliteHorn();
         }
     }
 
     heroEl.addEventListener('pointermove', onPointerMove, { passive: true });
+    heroEl.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('pointerup', onPointerUp, { passive: true });
     heroEl.addEventListener('pointerleave', onPointerLeave, { passive: true });
-    heroEl.addEventListener('touchmove', onTouchMove, { passive: true });
     heroEl.addEventListener('click', onHeroClick);
 
     // ------------------------------------------------------------------
-    // 6. Delta-Time Animation Loop
+    // 5. Day / Night Theme Sync & Delta-Time Full Animation Loop
     // ------------------------------------------------------------------
-    const roadLength = roadCurve.getLength();
-    let progress = 0.08; // Start nicely visible on the front valley sweep
-    let elapsed = 0;
+    let isNightMode = document.documentElement.getAttribute('data-theme') === 'dark';
+    let nightMix = isNightMode ? 1 : 0;
+
+    const dayFogColor   = new THREE.Color(0xedf5f1);
+    const nightFogColor = new THREE.Color(0x02060e);
+    const daySunColor   = new THREE.Color(0xfff9ec);
+    const nightMoonCol  = new THREE.Color(0x6d9be0);
+
+    function syncThemeState(dark) {
+        isNightMode = !!dark;
+        skyMat.map = isNightMode ? nightSkyTex : skyTex;
+        skyMat.needsUpdate = true;
+        // Turn off bright daytime studio reflection map in Night Mode so the whole world goes truly dark!
+        scene.environment = isNightMode ? null : dayEnvTexture;
+    }
+    syncThemeState(isNightMode);
+
+    function onThemeChange(ev) {
+        syncThemeState(ev && ev.detail ? ev.detail.dark : (document.documentElement.getAttribute('data-theme') === 'dark'));
+    }
+    window.addEventListener('gg-theme-change', onThemeChange);
+
     let animId = 0;
     let isPaused = false;
+    let elapsed = 0;
     let lastTime = performance.now();
-
-    const upVec = new THREE.Vector3(0, 1, 0);
-    const tmpRight = new THREE.Vector3();
-    const tmpTargetPos = new THREE.Vector3();
-    const tmpLookTarget = new THREE.Vector3();
-    const smoothLook = baseLookAt.clone();
-    let smoothTilt = 0;
-    let smoothLaneOffset = 0;
+    const driveSpeed = 11.2;
 
     function animate(now) {
         animId = requestAnimationFrame(animate);
@@ -879,96 +1300,95 @@
         lastTime = now;
         elapsed += dt;
 
-        // Gradually return camera to neutral when mouse stops moving (> 2.4s idle)
-        if (!isPointerInside || (now - lastMouseMoveAt > 2400)) {
-            mouseTarget.x *= Math.exp(-1.2 * dt);
-            mouseTarget.y *= Math.exp(-1.2 * dt);
+        // Smoothly blend Day <-> Night atmosphere & bus lights
+        const targetNight = isNightMode ? 1 : 0;
+        nightMix += (targetNight - nightMix) * (1 - Math.exp(-3.5 * dt));
+
+        scene.fog.color.copy(dayFogColor).lerp(nightFogColor, nightMix);
+        scene.fog.density = THREE.MathUtils.lerp(0.0118, 0.0175, nightMix);
+        sunLight.color.copy(daySunColor).lerp(nightMoonCol, nightMix);
+        sunLight.intensity = THREE.MathUtils.lerp(1.85, 0.14, nightMix);
+        hemiLight.intensity = THREE.MathUtils.lerp(0.95, 0.07, nightMix);
+        rimLight.intensity = THREE.MathUtils.lerp(0.70, 0.08, nightMix);
+        renderer.toneMappingExposure = THREE.MathUtils.lerp(1.08, 0.96, nightMix);
+
+        starMat.opacity = nightMix * (0.88 + Math.sin(elapsed * 2.2) * 0.12);
+        moonMat.opacity = nightMix * 0.96;
+        winGlow.emissiveIntensity = THREE.MathUtils.lerp(0.22, 3.2, nightMix);
+
+        if (!isPointerInside || (now - lastMoveAt > 2500)) {
+            mouseNormX *= Math.exp(-1.1 * dt);
+            mouseNormY *= Math.exp(-1.1 * dt);
+        }
+        const damp = 1 - Math.exp(-4.0 * dt);
+        smoothMouseX += (mouseNormX - smoothMouseX) * damp;
+        smoothMouseY += (mouseNormY - smoothMouseY) * damp;
+
+        if (!isDragging) {
+            orbitAngle += dt * 0.22; // Smooth continuous 360° showcase
+        }
+        userOrbitOffset += (targetOrbitOffset - userOrbitOffset) * (1 - Math.exp(-6.0 * dt));
+        const finalAngle = orbitAngle + userOrbitOffset + smoothMouseX * 0.48;
+
+        // Scroll highway asphalt, grass, guardrail posts & roadside village/jungle smoothly
+        roadTex.offset.y -= (driveSpeed * dt) * 0.16;
+        groundTex.offset.y -= (driveSpeed * dt) * 0.133;
+        for (let i = 0; i < streamingPosts.length; i++) {
+            streamingPosts[i].position.z -= driveSpeed * dt;
+            if (streamingPosts[i].position.z < -postSpan / 2) {
+                streamingPosts[i].position.z += postSpan;
+            }
+        }
+        for (let i = 0; i < streamingScenery.length; i++) {
+            streamingScenery[i].position.z -= driveSpeed * dt;
+            if (streamingScenery[i].position.z < -scenerySpan / 2) {
+                streamingScenery[i].position.z += scenerySpan;
+            }
         }
 
-        // Smooth damping on mouse coordinates
-        const damp = 1 - Math.exp(-3.6 * dt);
-        mouseSmooth.x += (mouseTarget.x - mouseSmooth.x) * damp;
-        mouseSmooth.y += (mouseTarget.y - mouseSmooth.y) * damp;
-
-        // Compute curvature ahead for natural speed modulation & indicator blinking
-        const uCur = progress % 1;
-        const uAhead = (progress + 0.028) % 1;
-        const tanCur = roadCurve.getTangentAt(uCur).normalize();
-        const tanAhead = roadCurve.getTangentAt(uAhead).normalize();
-        const turnCrossY = tanCur.z * tanAhead.x - tanCur.x * tanAhead.z; // + left, - right
-        const curvature = Math.abs(turnCrossY);
-
-        // Smooth acceleration on straights, gentle slowdown on tight curves
-        const speedUnitsPerSec = THREE.MathUtils.lerp(6.4, 4.3, THREE.MathUtils.clamp(curvature * 5.5, 0, 1));
-        const ds = speedUnitsPerSec * dt;
-        progress = (progress + ds / roadLength) % 1;
-
-        // Position bus strictly on the curved road + subtle lane-bounded mouse steering influence
-        const pos = roadCurve.getPointAt(progress);
-        const tan = roadCurve.getTangentAt(progress).normalize();
-        tmpRight.crossVectors(tan, upVec).normalize();
-
-        const desiredLaneOffset = THREE.MathUtils.clamp(mouseSmooth.x * 0.24, -0.26, 0.26);
-        smoothLaneOffset += (desiredLaneOffset - smoothLaneOffset) * (1 - Math.exp(-4.0 * dt));
-
-        bus.root.position.copy(pos).addScaledVector(tmpRight, smoothLaneOffset);
-        tmpLookTarget.copy(bus.root.position).add(tan);
-        bus.root.lookAt(tmpLookTarget);
-
-        // Wheel rotation proportional to distance traveled
-        const dAngle = ds / bus.wheelRadius;
+        // Spin all 4 multi-spoke alloy wheels synced to road speed
+        const dWheel = (driveSpeed * dt) / bus.wheelRadius;
         for (let i = 0; i < bus.wheelsSpin.length; i++) {
-            bus.wheelsSpin[i].rotation.x += dAngle;
+            bus.wheelsSpin[i].rotation.x += dWheel;
         }
 
-        // Front wheel steering (road curve + subtle mouse steering influence)
-        const steerAngle = THREE.MathUtils.clamp(turnCrossY * 2.1 - mouseSmooth.x * 0.14, -0.42, 0.42);
+        // Subtle mouse-reactive front wheel steering & lane sway
+        const steer = THREE.MathUtils.clamp(-smoothMouseX * 0.16, -0.22, 0.22);
         for (let i = 0; i < bus.frontPivots.length; i++) {
-            bus.frontPivots[i].rotation.y = steerAngle;
+            bus.frontPivots[i].rotation.y = steer;
+        }
+        bus.root.position.x = THREE.MathUtils.lerp(bus.root.position.x, smoothMouseX * 0.38, 1 - Math.exp(-4.0 * dt));
+
+        // Realistic air-suspension breathing & subtle highway roll
+        bus.chassis.position.y = Math.sin(elapsed * 6.2) * 0.02 + Math.sin(elapsed * 2.6) * 0.014;
+        bus.chassis.rotation.z = THREE.MathUtils.lerp(bus.chassis.rotation.z, smoothMouseX * 0.03, 1 - Math.exp(-5.0 * dt));
+        bus.chassis.rotation.x = Math.sin(elapsed * 3.1) * 0.005;
+
+        // Headlights: FULL-BLAST beams, road glow pool & SpotLights in Night Mode (+ flash on click)
+        const isFlashing = now < flashUntil;
+        const baseHeadEmissive = THREE.MathUtils.lerp(0.85, 8.5, nightMix);
+        const baseBeamOpacity  = THREE.MathUtils.lerp(0.02, 0.36, nightMix);
+        const spotIntensity    = THREE.MathUtils.lerp(0, 260, nightMix) + (isFlashing ? 120 : 0);
+
+        bus.headlightMat.emissiveIntensity = isFlashing ? 11.0 : baseHeadEmissive;
+        bus.beamMat.opacity = isFlashing ? 0.52 : baseBeamOpacity;
+        bus.roadGlowMat.opacity = isFlashing ? 0.95 : THREE.MathUtils.lerp(0, 0.85, nightMix);
+        bus.tailMat.emissiveIntensity = THREE.MathUtils.lerp(0.95, 4.2, nightMix);
+        bus.cabinLight.intensity = THREE.MathUtils.lerp(0, 10.5, nightMix);
+        for (let i = 0; i < bus.headSpotLights.length; i++) {
+            bus.headSpotLights[i].intensity = spotIntensity;
         }
 
-        // Subtle suspension bounce & body roll tilt into turns
-        const bounce = Math.sin(elapsed * 9.5) * 0.018 + Math.sin(elapsed * 4.2) * 0.012;
-        bus.chassis.position.y = bounce;
-        const targetTilt = THREE.MathUtils.clamp(-turnCrossY * 0.36 + mouseSmooth.x * 0.03, -0.09, 0.09);
-        smoothTilt += (targetTilt - smoothTilt) * (1 - Math.exp(-6.0 * dt));
-        bus.chassis.rotation.z = smoothTilt;
+        const steerBlink = Math.abs(smoothMouseX) > 0.52 && Math.sin(elapsed * 10) > 0;
+        bus.indMat.emissiveIntensity = steerBlink ? 2.6 : 0.18;
 
-        // Turn-signal indicator blinking on bends
-        const blinkOn = Math.sin(elapsed * 11) > 0;
-        const turningLeft = turnCrossY > 0.045;
-        const turningRight = turnCrossY < -0.045;
-        bus.indLeftMat.emissiveIntensity = (turningLeft && blinkOn) ? 2.4 : 0.12;
-        bus.indRightMat.emissiveIntensity = (turningRight && blinkOn) ? 2.4 : 0.12;
-
-        // Headlight flash feedback if user clicked the bus
-        const isFlashing = now < flashUntil;
-        bus.headlightMat.emissiveIntensity = isFlashing ? 3.2 : 0.9;
-        bus.beamMat.opacity = isFlashing ? 0.22 : 0.08;
-
-        // Gentle cloud drift
-        cloudGroup.children.forEach((c) => {
-            c.position.x += c.userData.speed * dt;
-            if (c.position.x > 46) c.position.x = -46;
-        });
-
-        // Mouse-reactive camera with natural depth parallax
-        const parallaxX = isMobile ? 1.1 : (isTablet ? 2.1 : 3.4);
-        const parallaxY = isMobile ? 0.5 : (isTablet ? 0.9 : 1.45);
-        tmpTargetPos.set(
-            baseCamPos.x + mouseSmooth.x * parallaxX,
-            baseCamPos.y - mouseSmooth.y * parallaxY,
-            baseCamPos.z + Math.abs(mouseSmooth.x) * 0.55
+        const camY = THREE.MathUtils.clamp(baseCamY - smoothMouseY * 1.45, 1.85, 6.2);
+        camera.position.set(
+            Math.sin(finalAngle) * orbitRadius,
+            camY,
+            Math.cos(finalAngle) * orbitRadius
         );
-        camera.position.lerp(tmpTargetPos, 1 - Math.exp(-4.2 * dt));
-
-        // Subtle lookAt shift that gently tracks bus presence without jerking
-        smoothLook.set(
-            baseLookAt.x + mouseSmooth.x * 1.4 + bus.root.position.x * 0.06,
-            baseLookAt.y - mouseSmooth.y * 0.65,
-            baseLookAt.z
-        );
-        camera.lookAt(smoothLook);
+        camera.lookAt(lookTarget);
 
         renderer.render(scene, camera);
     }
@@ -976,7 +1396,7 @@
     animId = requestAnimationFrame(animate);
 
     // ------------------------------------------------------------------
-    // 7. Resize, Visibility Pause & Cleanup
+    // 6. Resize, Visibility Pause & Cleanup
     // ------------------------------------------------------------------
     function handleResize() {
         const w = heroEl.clientWidth || window.innerWidth;
@@ -1000,10 +1420,12 @@
         cancelAnimationFrame(animId);
         if (ro) ro.disconnect();
         window.removeEventListener('resize', handleResize);
+        window.removeEventListener('gg-theme-change', onThemeChange);
         document.removeEventListener('visibilitychange', onVisibilityChange);
         heroEl.removeEventListener('pointermove', onPointerMove);
+        heroEl.removeEventListener('pointerdown', onPointerDown);
+        window.removeEventListener('pointerup', onPointerUp);
         heroEl.removeEventListener('pointerleave', onPointerLeave);
-        heroEl.removeEventListener('touchmove', onTouchMove);
         heroEl.removeEventListener('click', onHeroClick);
         renderer.dispose();
     });

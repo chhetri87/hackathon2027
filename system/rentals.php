@@ -304,37 +304,134 @@ require __DIR__ . '/includes/header.php';
         <p class="muted" style="margin:0">Verified Yatayat operators can list their 4WD Jeeps, Microbuses, and Buses for charter from their Operator Dashboard.</p>
     </section>
 <?php else: ?>
-<section class="rental-grid" data-filter-list="fleet">
-    <?php foreach ($fleet as $v): ?>
-        <article class="rental-card" data-cat="<?= e($v['cat']) ?>">
-            <?php if (!empty($v['photo'])): ?>
-                <img src="<?= e(url($v['photo'])) ?>" alt="<?= e($v['name']) ?>" style="width:100%;height:155px;object-fit:cover;border-radius:12px;margin-bottom:12px;border:1px solid var(--line)">
-            <?php endif; ?>
-            <div class="rental-top">
-                <div class="rental-ic"><i class="fa-solid <?= e($v['icon']) ?>"></i></div>
-                <span class="why-tag"><?= e($v['tag']) ?></span>
+<style>
+.rental-list-h {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 940px;
+    margin: 0 auto 38px;
+}
+.rental-card-h {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr) auto;
+    gap: 18px;
+    align-items: center;
+    background: #fff;
+    border: 1px solid #e2ece6;
+    border-radius: 16px;
+    padding: 14px 18px;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, .05);
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.rental-card-h:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(15, 92, 66, .10);
+    border-color: #bfe0ce;
+}
+.rental-thumb-h {
+    width: 180px;
+    height: 118px;
+    border-radius: 12px;
+    object-fit: cover;
+    border: 1px solid var(--line);
+    display: block;
+}
+.rental-thumb-placeholder {
+    width: 180px;
+    height: 118px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #eef8f3, #dff1e7);
+    color: var(--brand);
+    font-size: 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #d4e8dc;
+}
+.rental-mid-h { min-width: 0; }
+.rental-mid-h h3 { margin: 0; font-size: 1.05rem; line-height: 1.25; }
+.rental-mid-h .rental-desc {
+    margin: 4px 0 8px;
+    font-size: .83rem;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.rental-mid-h .rental-perks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+}
+.rental-mid-h .rental-perks span {
+    font-size: .74rem;
+    padding: 3px 9px;
+}
+.rental-end-h {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 8px;
+    padding-left: 18px;
+    border-left: 1px solid var(--line);
+    min-width: 158px;
+    text-align: right;
+}
+.rental-end-h .rental-price { font-size: 1.18rem; line-height: 1.15; }
+@media (max-width: 720px) {
+    .rental-card-h { grid-template-columns: 1fr; gap: 12px; }
+    .rental-thumb-h, .rental-thumb-placeholder { width: 100%; height: 155px; }
+    .rental-end-h {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 0 0;
+        border-left: 0;
+        border-top: 1px solid var(--line);
+        text-align: left;
+    }
+}
+</style>
+<section class="rental-list-h" data-filter-list="fleet">
+    <?php foreach ($fleet as $v):
+        $minDayRate = min((int) $v['rate'], (int) $v['self_rate']);
+        $minHrRate  = min((int) $v['rate_hr'], (int) $v['self_rate_hr']);
+    ?>
+        <article class="rental-card-h" data-cat="<?= e($v['cat']) ?>">
+            <div>
+                <?php if (!empty($v['photo'])): ?>
+                    <img class="rental-thumb-h" src="<?= e(url($v['photo'])) ?>" alt="<?= e($v['name']) ?>">
+                <?php else: ?>
+                    <div class="rental-thumb-placeholder"><i class="fa-solid <?= e($v['icon']) ?>"></i></div>
+                <?php endif; ?>
             </div>
-            <h3><?= e($v['name']) ?></h3>
-            <?php if (!empty($v['op_name'])): ?>
-                <div style="font-size:.8rem;color:var(--brand-dark);font-weight:600;margin:-4px 0 6px"><i class="fa-solid fa-bus"></i> <?= e($v['op_name']) ?></div>
-            <?php endif; ?>
-            <p class="rental-desc"><?= e($v['desc']) ?></p>
-            <div class="rental-perks">
-                <span><i class="fa-solid fa-users"></i> <?= e($v['seats']) ?></span>
-                <span><i class="fa-solid fa-steering-wheel fa-id-card"></i> <?= e(($v['drive_opt'] ?? 'with_driver') === 'self_drive' ? 'Self-Drive' : (($v['drive_opt'] ?? 'with_driver') === 'both' ? 'Self-Drive / With Driver' : 'With Driver')) ?></span>
-                <?php foreach ($v['perks'] as $pk): ?>
-                    <span><i class="fa-solid fa-check"></i> <?= e($pk) ?></span>
-                <?php endforeach; ?>
+
+            <div class="rental-mid-h">
+                <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:3px">
+                    <h3><?= e($v['name']) ?></h3>
+                    <span class="why-tag" style="font-size:.72rem;padding:2px 9px"><?= e($v['tag']) ?></span>
+                </div>
+                <?php if (!empty($v['op_name'])): ?>
+                    <div style="font-size:.78rem;color:var(--brand-dark);font-weight:600;margin-bottom:3px"><i class="fa-solid fa-bus"></i> <?= e($v['op_name']) ?></div>
+                <?php endif; ?>
+                <p class="rental-desc"><?= e($v['desc']) ?></p>
+                <div class="rental-perks">
+                    <span><i class="fa-solid fa-users"></i> <?= e($v['seats']) ?></span>
+                    <span><i class="fa-solid fa-id-card"></i> <?= e(($v['drive_opt'] ?? 'with_driver') === 'self_drive' ? 'Self-Drive' : (($v['drive_opt'] ?? 'with_driver') === 'both' ? 'Self-Drive / With Driver' : 'With Driver')) ?></span>
+                    <?php foreach ($v['perks'] as $pk): ?>
+                        <span><i class="fa-solid fa-check"></i> <?= e($pk) ?></span>
+                    <?php endforeach; ?>
+                </div>
             </div>
-            <div class="rental-foot">
-                <?php
-                $minDayRate = min((int) $v['rate'], (int) $v['self_rate']);
-                $minHrRate  = min((int) $v['rate_hr'], (int) $v['self_rate_hr']);
-                ?>
+
+            <div class="rental-end-h">
                 <div>
-                    <small class="muted">Starting rate</small>
+                    <small class="muted" style="font-size:.74rem">Starting rate</small>
                     <div class="rental-price">NPR <?= number_format($minDayRate) ?><span>/day</span></div>
-                    <small class="muted" style="font-size:.76rem">or NPR <?= number_format($minHrRate) ?>/hr</small>
+                    <small class="muted" style="font-size:.74rem">or NPR <?= number_format($minHrRate) ?>/hr</small>
                 </div>
                 <?php if ($isPassengerView): ?>
                     <button type="button" class="btn btn-solid-pill btn-sm"

@@ -221,9 +221,45 @@ if ($operatorShell) {
                     <button type="submit" class="link-btn" title="Logged in as <?= e($user['email']) ?>">Log out (<?= e(explode(' ', $user['full_name'])[0]) ?>)</button>
                 </form>
             <?php endif; ?>
+            <?php if ($fullWidthPage): ?>
+            <button type="button" id="ggThemeToggle" class="gg-theme-toggle" aria-label="Toggle dark night mode" title="Toggle Day / Night Mode">
+                <i class="fa-solid fa-moon" id="ggThemeIcon"></i>
+            </button>
+            <?php endif; ?>
         </nav>
     </div>
 </header>
+<?php if ($fullWidthPage): ?>
+<script>
+(function(){
+    var root = document.documentElement;
+    var btn  = document.getElementById('ggThemeToggle');
+    var icon = document.getElementById('ggThemeIcon');
+    function applyTheme(dark) {
+        if (dark) {
+            root.setAttribute('data-theme', 'dark');
+            if (icon) icon.className = 'fa-solid fa-sun';
+            if (btn) btn.title = 'Switch to Day Mode';
+        } else {
+            root.removeAttribute('data-theme');
+            if (icon) icon.className = 'fa-solid fa-moon';
+            if (btn) btn.title = 'Switch to Night Mode';
+        }
+        window.dispatchEvent(new CustomEvent('gg-theme-change', { detail: { dark: !!dark } }));
+    }
+    var saved = false;
+    try { saved = localStorage.getItem('gg_theme') === 'dark'; } catch (_) {}
+    applyTheme(saved);
+    if (btn) {
+        btn.addEventListener('click', function () {
+            var next = root.getAttribute('data-theme') !== 'dark';
+            try { localStorage.setItem('gg_theme', next ? 'dark' : 'light'); } catch (_) {}
+            applyTheme(next);
+        });
+    }
+})();
+</script>
+<?php endif; ?>
 <?php if ($fullWidthPage): ?>
 <main style="flex:1">
 <?php elseif ($floatingHeader): ?>
