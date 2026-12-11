@@ -745,24 +745,24 @@ require __DIR__ . '/../includes/header.php';
 
         <!-- Cancel / Remove Schedule Confirmation Modal -->
         <div class="sc-modal-backdrop" id="sc-cancel-modal" aria-hidden="true">
-            <div class="sc-modal" style="max-width:460px" role="dialog" aria-modal="true" aria-labelledby="sc-cancel-title">
-                <div class="sc-modal-head">
-                    <h3 id="sc-cancel-title" style="color:#b91c1c"><i class="fa-solid fa-triangle-exclamation"></i> Confirm Schedule Removal</h3>
-                    <button type="button" class="sc-modal-close" id="sc-cancel-close" aria-label="Close">&times;</button>
+            <div class="sc-modal" style="max-width:400px;position:relative;text-align:center;padding:28px 24px 22px" role="dialog" aria-modal="true" aria-labelledby="sc-cancel-title">
+                <button type="button" class="sc-modal-close" id="sc-cancel-close" aria-label="Close" style="position:absolute;top:14px;right:14px">&times;</button>
+                <div style="width:58px;height:58px;border-radius:50%;background:#fef2f2;border:1px solid #fecaca;color:#dc2626;font-size:1.55rem;display:inline-flex;align-items:center;justify-content:center;margin:0 auto 14px">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
                 </div>
+                <h3 id="sc-cancel-title" style="margin:0 0 8px;font-size:1.15rem;color:#0f172a">Cancel Schedule?</h3>
                 <form method="post" style="margin:0">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="cancel_schedule">
                     <input type="hidden" name="schedule_id" id="cancel_schedule_id" value="">
-                    <div class="sc-modal-body">
-                        <p style="margin:0 0 10px;color:#1b2f25;font-size:.94rem">
-                            Are you sure you want to cancel and permanently remove <strong id="sc-cancel-route"></strong> (<span id="sc-cancel-when"></span>)?
-                        </p>
-                        <p id="sc-cancel-warn" style="margin:0;padding:10px 12px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:.83rem"></p>
-                    </div>
-                    <div class="sc-modal-foot">
-                        <button type="button" class="btn" id="sc-cancel-keep">Keep Schedule</button>
-                        <button type="submit" class="btn btn-danger"><i class="fa-regular fa-trash-can"></i> Yes, Cancel &amp; Remove</button>
+                    <p style="margin:0 0 6px;color:#475569;font-size:.9rem;line-height:1.5">
+                        Remove <strong id="sc-cancel-route" style="color:#0f172a"></strong><br>
+                        <small id="sc-cancel-when" class="muted"></small>
+                    </p>
+                    <p id="sc-cancel-warn" style="margin:0 0 18px;color:#b91c1c;font-size:.8rem;line-height:1.4"></p>
+                    <div style="display:flex;justify-content:center;gap:10px">
+                        <button type="button" class="btn" id="sc-cancel-keep" style="min-width:110px">Cancel</button>
+                        <button type="submit" class="btn btn-danger" style="min-width:130px"><i class="fa-regular fa-trash-can"></i> Remove</button>
                     </div>
                 </form>
             </div>

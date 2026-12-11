@@ -65,31 +65,103 @@ if (is_post()) {
     redirect('admin/packages.php');
 }
 
-$rows = db_all(
+$modFilter = input('module', 'all');
+if (!in_array($modFilter, ['all', 'vehicle', 'rental', 'route'], true)) {
+    $modFilter = 'all';
+}
+
+$allRows = db_all(
     "SELECT s.*, o.organization_name, o.contact_phone
      FROM operator_vehicle_subscriptions s
      JOIN operators o ON o.id = s.operator_id
      WHERE s.payment_status = 'paid'
      ORDER BY FIELD(s.approval_status, 'pending', 'approved', 'expired', 'rejected'), s.created_at DESC
-     LIMIT 100"
+     LIMIT 150"
 );
 
-$pageTitle  = 'Vehicle Packages';
+$modCounts = ['all' => count($allRows), 'vehicle' => 0, 'rental' => 0, 'route' => 0];
+$modSlots  = ['vehicle' => 0, 'rental' => 0, 'route' => 0];
+foreach ($allRows as $ar) {
+    $mk = $ar['module_type'] ?? 'vehicle';
+    if (!isset($modCounts[$mk])) $mk = 'vehicle';
+    $modCounts[$mk]++;
+    if (($ar['approval_status'] ?? '') === 'approved') {
+        $modSlots[$mk] += (int) $ar['slots_added'];
+    }
+}
+
+$rows = $modFilter === 'all'
+    ? $allRows
+    : array_values(array_filter($allRows, fn($r) => ($r['module_type'] ?? 'vehicle') === $modFilter));
+
+// Live slot overview per approved operator (Vehicles, Rentals, Routes)
+$opOverview = [];
+foreach (db_all("SELECT id, organization_name, contact_phone FROM operators WHERE verification_status = 'approved' ORDER BY organization_name ASC") as $opRow) {
+    $oid = (int) $opRow['id'];
+    $opOverview[] = [
+        'name'    => $opRow['organization_name'],
+        'phone'   => $opRow['contact_phone'],
+        'vehicle' => operator_module_quota($oid, 'vehicle'),
+        'rental'  => operator_module_quota($oid, 'rental'),
+        'route'   => operator_module_quota($oid, 'route'),
+    ];
+}
+
+$pageTitle  = 'Operator Slot Packages';
 $adminShell = true;
 require __DIR__ . '/../includes/header.php';
 ?>
 <div class="dash-head">
-    <div class="dash-crumb"><i class="fa-solid fa-crown"></i> <span>/</span> <span>Vehicle Packages</span></div>
-    <h1>Monthly Vehicle Package Approvals</h1>
-    <p>Review paid Khalti monthly package requests (<?= e(npr(VEHICLE_SLOT_MONTHLY_FEE)) ?>/month per extra vehicle or rental) from Yatayat operators and approve them to unlock slots.</p>
+    <div class="dash-crumb"><i class="fa-solid fa-crown"></i> <span>/</span> <span>Slot Packages</span></div>
+    <h1>Purchased Operator Slot Packages</h1>
+    <p>Review and manage monthly slot packages (<?= e(npr(VEHICLE_SLOT_MONTHLY_FEE)) ?>/month per extra Vehicle, Rental, or Route) purchased by Yatayat operators via Khalti.</p>
 </div>
 
-<section class="card">
-    <h2 style="margin-top:0">Paid Package Requests (<?= count($rows) ?>)</h2>
+<!-- Purchased Slot Category Summary -->
+<section class="gx-kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:20px">
+    <a class="gx-kpi emerald" href="<?= e(url('admin/packages.php?module=vehicle')) ?>" style="text-decoration:none;color:#fff">
+        <div>
+            <div class="gx-kpi-lbl">Vehicle Slots Purchased</div>
+            <div class="gx-kpi-num"><?= $modCounts['vehicle'] ?></div>
+            <div class="gx-kpi-sub"><?= $modSlots['vehicle'] ?> active paid slot<?= $modSlots['vehicle'] === 1 ? '' : 's' ?></div>
+        </div>
+        <div class="gx-kpi-ic" aria-hidden="true"><i class="fa-solid fa-bus"></i></div>
+    </a>
+    <a class="gx-kpi teal" href="<?= e(url('admin/packages.php?module=rental')) ?>" style="text-decoration:none;color:#fff">
+        <div>
+            <div class="gx-kpi-lbl">Rental Slots Purchased</div>
+            <div class="gx-kpi-num"><?= $modCounts['rental'] ?></div>
+            <div class="gx-kpi-sub"><?= $modSlots['rental'] ?> active paid slot<?= $modSlots['rental'] === 1 ? '' : 's' ?></div>
+        </div>
+        <div class="gx-kpi-ic" aria-hidden="true"><i class="fa-solid fa-key"></i></div>
+    </a>
+    <a class="gx-kpi amber" href="<?= e(url('admin/packages.php?module=route')) ?>" style="text-decoration:none;color:#fff">
+        <div>
+            <div class="gx-kpi-lbl">Route Slots Purchased</div>
+            <div class="gx-kpi-num"><?= $modCounts['route'] ?></div>
+            <div class="gx-kpi-sub"><?= $modSlots['route'] ?> active paid slot<?= $modSlots['route'] === 1 ? '' : 's' ?></div>
+        </div>
+        <div class="gx-kpi-ic" aria-hidden="true"><i class="fa-solid fa-route"></i></div>
+    </a>
+</section>
+
+<section class="card" style="margin-bottom:20px">
+    <div class="row between" style="flex-wrap:wrap;gap:12px;margin-bottom:14px;align-items:center">
+        <h2 style="margin:0">Purchased Slot Requests (<?= count($rows) ?>)</h2>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+            <?php foreach (['all' => 'All', 'vehicle' => 'Vehicles', 'rental' => 'Rentals', 'route' => 'Routes'] as $fk => $fl): ?>
+                <a class="btn btn-sm <?= $modFilter === $fk ? 'btn-primary' : 'btn-ghost' ?>"
+                   href="<?= e(url('admin/packages.php?module=' . $fk)) ?>">
+                    <?= $fl ?> (<?= $modCounts[$fk] ?>)
+                </a>
+            <?php endforeach; ?>
+        </div>
+    </div>
     <?php if (!$rows): ?>
-        <div class="empty" style="padding:36px 12px">
+        <div class="empty" style="padding:32px 12px">
             <i class="fa-solid fa-crown" style="font-size:2rem;color:var(--brand);margin-bottom:8px;display:block"></i>
-            <p style="margin:0">No paid monthly vehicle package requests yet.</p>
+            <p style="margin:0;font-weight:600">No purchased <?= $modFilter === 'all' ? 'vehicle, rental, or route' : e($modFilter) ?> slot packages yet.</p>
+            <small class="muted">When an operator buys an extra slot (<?= e(npr(VEHICLE_SLOT_MONTHLY_FEE)) ?>/month via Khalti), it will appear here for approval.</small>
         </div>
     <?php else: ?>
         <div class="table-wrap">
@@ -97,7 +169,7 @@ require __DIR__ . '/../includes/header.php';
                 <thead>
                     <tr>
                         <th>Operator</th>
-                        <th>Package</th>
+                        <th>Slot Category</th>
                         <th>Khalti Payment</th>
                         <th>Approval Status</th>
                         <th>Validity</th>
@@ -107,6 +179,10 @@ require __DIR__ . '/../includes/header.php';
                 <tbody>
                 <?php foreach ($rows as $r):
                     $appSt = $r['approval_status'] ?? 'pending';
+                    $mk = $r['module_type'] ?? 'vehicle';
+                    $rm = OPERATOR_PACKAGE_MODULES[$mk] ?? OPERATOR_PACKAGE_MODULES['vehicle'];
+                    $mIcon = $mk === 'rental' ? 'fa-key' : ($mk === 'route' ? 'fa-route' : 'fa-bus');
+                    $mBg   = $mk === 'rental' ? '#e0f2fe;color:#0369a1' : ($mk === 'route' ? '#fef3c7;color:#b45309' : '#eef7f2;color:#0f5c42');
                 ?>
                     <tr>
                         <td>
@@ -114,8 +190,9 @@ require __DIR__ . '/../includes/header.php';
                             <small class="muted"><?= e($r['contact_phone']) ?></small>
                         </td>
                         <td>
-                            <?php $rm = OPERATOR_PACKAGE_MODULES[$r['module_type'] ?? 'vehicle'] ?? OPERATOR_PACKAGE_MODULES['vehicle']; ?>
-                            <span class="tag" style="font-size:.72rem;background:#eef7f2;color:#0f5c42;margin-bottom:4px;display:inline-block"><?= e($rm['label']) ?></span><br>
+                            <span class="tag" style="font-size:.74rem;background:<?= $mBg ?>;font-weight:700;margin-bottom:4px;display:inline-flex;align-items:center;gap:5px">
+                                <i class="fa-solid <?= $mIcon ?>"></i> <?= e($rm['label']) ?>
+                            </span><br>
                             <strong>+<?= (int) $r['slots_added'] ?> Slot<?= (int) $r['slots_added'] > 1 ? 's' : '' ?></strong> · <small class="muted">30-day monthly</small>
                         </td>
                         <td>
@@ -182,4 +259,44 @@ require __DIR__ . '/../includes/header.php';
         </div>
     <?php endif; ?>
 </section>
+
+<!-- Live Operator Slot Usage & Purchased Capacity Overview -->
+<?php if ($opOverview): ?>
+<section class="card">
+    <h2 style="margin-top:0">Operator Slot Capacity Overview</h2>
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Operator</th>
+                    <th><i class="fa-solid fa-bus"></i> Vehicles</th>
+                    <th><i class="fa-solid fa-key"></i> Rentals</th>
+                    <th><i class="fa-solid fa-route"></i> Routes</th>
+                </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($opOverview as $ov): ?>
+                <tr>
+                    <td>
+                        <strong><?= e($ov['name']) ?></strong><br>
+                        <small class="muted"><?= e($ov['phone']) ?></small>
+                    </td>
+                    <?php foreach (['vehicle', 'rental', 'route'] as $mk): $q = $ov[$mk]; ?>
+                        <td>
+                            <strong><?= $q['used'] ?> / <?= $q['max_allowed'] ?></strong> used<br>
+                            <small class="muted">
+                                <?= $q['free_limit'] ?> Free<?= $q['paid_slots'] > 0 ? (' + <strong style="color:#0f5c42">' . $q['paid_slots'] . ' Paid</strong>') : '' ?>
+                                <?php if (!empty($q['pending_approval'])): ?>
+                                    · <span style="color:#b45309;font-weight:700"><?= (int) $q['pending_approval'] ?> pending</span>
+                                <?php endif; ?>
+                            </small>
+                        </td>
+                    <?php endforeach; ?>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
+<?php endif; ?>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

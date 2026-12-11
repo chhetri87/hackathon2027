@@ -1,0 +1,29 @@
+# Gantabya — Clean Extensionless URLs & Security Rules
+Options -Indexes -MultiViews
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block direct web access to sensitive config / SQL / log files
+    RewriteRule ^(config\.php|.*\.sql|.*\.log|\.env)$ - [F,L,NC]
+
+    # 1. Redirect direct GET/HEAD requests for index.php -> clean directory URL
+    #    (Never redirect POST so form submissions & AJAX keep their payload)
+    RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+    RewriteCond %{THE_REQUEST} \s/+(.*/)?index\.php(?:[\s?]|$) [NC]
+    RewriteRule ^(.*)index\.php$ /%1 [R=301,L,QSA]
+
+    # 2. Redirect direct GET/HEAD requests for *.php -> clean extensionless URL
+    #    Skip OAuth / Khalti callbacks and installer so external webhooks never break
+    RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+    RewriteCond %{REQUEST_URI} !/(google_auth|install|khalti_callback|khalti_rental_callback|vehicle_slot_callback|rental_slot_callback|route_slot_callback)\.php$ [NC]
+    RewriteCond %{THE_REQUEST} \s/+(.+?)\.php(?:[\s?]|$) [NC]
+    RewriteRule ^ /%1 [R=301,L,QSA]
+
+    # 3. Internally rewrite clean extensionless URLs to their matching .php file
+    #    Works for root (/login, /rentals), /operator/buses, /admin/users, etc.
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^(.+?)/?$ $1.php [L,QSA]
+</IfModule>

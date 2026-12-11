@@ -267,12 +267,190 @@
         update(null);
     }
 
-    // Confirmation prompts for destructive actions
-    document.querySelectorAll('[data-confirm]').forEach(function (el) {
-        el.addEventListener('submit', function (ev) {
-            if (!window.confirm(el.getAttribute('data-confirm'))) { ev.preventDefault(); }
+    // Global Gantabya Custom Confirmation Modal (replaces native browser "localhost says" popups)
+    var ggConfirmModalEl = null;
+    var ggConfirmCallback = null;
+
+    function ensureConfirmModal() {
+        if (ggConfirmModalEl) { return ggConfirmModalEl; }
+        var style = document.createElement('style');
+        style.textContent =
+            '.gg-cfm-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.52);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:18px;z-index:9999;animation:ggCfmFade .16s ease}' +
+            '.gg-cfm-backdrop.open{display:flex}' +
+            '@keyframes ggCfmFade{from{opacity:0}to{opacity:1}}' +
+            '.gg-cfm-box{background:#fff;width:100%;max-width:400px;border-radius:20px;padding:26px 24px 22px;text-align:center;box-shadow:0 24px 60px rgba(15,23,42,.24);border:1px solid #e2ece6;position:relative;animation:ggCfmPop .18s ease}' +
+            '@keyframes ggCfmPop{from{opacity:0;transform:scale(.95) translateY(6px)}to{opacity:1;transform:scale(1) translateY(0)}}' +
+            '.gg-cfm-ic{width:54px;height:54px;border-radius:50%;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:1.35rem;background:#fef2f2;color:#dc2626;border:1px solid #fecaca}' +
+            '.gg-cfm-ic.info{background:#eef8f3;color:#0f5c42;border-color:#bbf7d0}' +
+            '.gg-cfm-title{margin:0 0 8px;font-size:1.12rem;font-weight:800;color:#0f172a}' +
+            '.gg-cfm-msg{margin:0 0 22px;font-size:.92rem;color:#475569;line-height:1.5}' +
+            '.gg-cfm-actions{display:flex;gap:10px;justify-content:center}' +
+            '.gg-cfm-btn{flex:1;padding:10px 16px;border-radius:12px;font-weight:700;font-size:.9rem;cursor:pointer;border:1px solid #cbd5e1;background:#fff;color:#334155;transition:all .15s ease}' +
+            '.gg-cfm-btn:hover{background:#f8fafc;border-color:#94a3b8}' +
+            '.gg-cfm-btn-ok{background:#dc2626;border-color:#dc2626;color:#fff;box-shadow:0 6px 16px rgba(220,38,38,.22)}' +
+            '.gg-cfm-btn-ok:hover{background:#b91c1c;border-color:#b91c1c}' +
+            '.gg-cfm-btn-ok.info{background:#0f5c42;border-color:#0f5c42;box-shadow:0 6px 16px rgba(15,92,66,.22)}' +
+            '.gg-cfm-btn-ok.info:hover{background:#0b4632;border-color:#0b4632}';
+        document.head.appendChild(style);
+
+        var bd = document.createElement('div');
+        bd.className = 'gg-cfm-backdrop';
+        bd.setAttribute('role', 'dialog');
+        bd.setAttribute('aria-modal', 'true');
+        bd.innerHTML =
+            '<div class="gg-cfm-box">' +
+                '<div class="gg-cfm-ic"><i class="fa-solid fa-triangle-exclamation"></i></div>' +
+                '<h3 class="gg-cfm-title">Confirm Action</h3>' +
+                '<p class="gg-cfm-msg"></p>' +
+                '<div class="gg-cfm-actions">' +
+                    '<button type="button" class="gg-cfm-btn" data-cfm-cancel>Cancel</button>' +
+                    '<button type="button" class="gg-cfm-btn gg-cfm-btn-ok" data-cfm-ok>Yes, Continue</button>' +
+                '</div>' +
+            '</div>';
+        document.body.appendChild(bd);
+
+        function closeCfm() {
+            bd.classList.remove('open');
+            ggConfirmCallback = null;
+        }
+        bd.querySelector('[data-cfm-cancel]').addEventListener('click', closeCfm);
+        bd.addEventListener('click', function (ev) {
+            if (ev.target === bd) { closeCfm(); }
+        });
+        document.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape' && bd.classList.contains('open')) { closeCfm(); }
+        });
+        bd.querySelector('[data-cfm-ok]').addEventListener('click', function () {
+            var cb = ggConfirmCallback;
+            closeCfm();
+            if (typeof cb === 'function') { cb(); }
+        });
+
+        ggConfirmModalEl = bd;
+        return bd;
+    }
+
+    function openConfirmModal(message, onConfirm, opts) {
+        var bd = ensureConfirmModal();
+        opts = opts || {};
+        var lower = (message || '').toLowerCase();
+        var isDanger = opts.danger !== undefined
+            ? !!opts.danger
+            : /(delete|remove|cancel|clear|suspend|revoke|block|reject|permanently)/.test(lower);
+        var ic = bd.querySelector('.gg-cfm-ic');
+        var titleEl = bd.querySelector('.gg-cfm-title');
+        var msgEl = bd.querySelector('.gg-cfm-msg');
+        var okBtn = bd.querySelector('[data-cfm-ok]');
+
+        ic.className = 'gg-cfm-ic' + (isDanger ? '' : ' info');
+        ic.innerHTML = isDanger
+            ? '<i class="fa-solid fa-triangle-exclamation"></i>'
+            : '<i class="fa-solid fa-circle-question"></i>';
+        titleEl.textContent = opts.title || (isDanger ? 'Please Confirm' : 'Confirm Action');
+        msgEl.textContent = message || 'Are you sure you want to continue?';
+        okBtn.className = 'gg-cfm-btn gg-cfm-btn-ok' + (isDanger ? '' : ' info');
+        okBtn.textContent = opts.okText || (isDanger ? 'Yes, Proceed' : 'Confirm');
+        ggConfirmCallback = onConfirm;
+        bd.classList.add('open');
+        setTimeout(function () { okBtn.focus(); }, 20);
+    }
+    window.ggConfirm = openConfirmModal;
+
+    // Confirmation prompts for destructive actions using custom Gantabya modal
+    document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+        form.addEventListener('submit', function (ev) {
+            if (form.dataset.ggConfirmed === '1') {
+                form.dataset.ggConfirmed = '';
+                return;
+            }
+            ev.preventDefault();
+            var submitter = ev.submitter || null;
+            openConfirmModal(form.getAttribute('data-confirm'), function () {
+                form.dataset.ggConfirmed = '1';
+                if (submitter && submitter.name) {
+                    var hid = document.createElement('input');
+                    hid.type = 'hidden';
+                    hid.name = submitter.name;
+                    hid.value = submitter.value;
+                    form.appendChild(hid);
+                }
+                if (typeof form.requestSubmit === 'function') {
+                    form.requestSubmit();
+                } else {
+                    form.submit();
+                }
+            });
         });
     });
+
+    // Notification chime sound (Web Audio API — zero external dependencies)
+    var ggAudioCtx = null;
+    function getAudioCtx() {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) { return null; }
+        if (!ggAudioCtx) {
+            try { ggAudioCtx = new AC(); } catch (e) { return null; }
+        }
+        if (ggAudioCtx.state === 'suspended') {
+            ggAudioCtx.resume().catch(function () {});
+        }
+        return ggAudioCtx;
+    }
+
+    function playNotificationSound(tone) {
+        var ctx = getAudioCtx();
+        if (!ctx) { return; }
+        try {
+            var now = ctx.currentTime;
+            var notes = (tone === 'err' || tone === 'warn')
+                ? [{ f: 523.25, t: 0, d: 0.14 }, { f: 392.00, t: 0.11, d: 0.22 }]
+                : [{ f: 880.00, t: 0, d: 0.13 }, { f: 1174.66, t: 0.10, d: 0.26 }];
+            notes.forEach(function (n) {
+                var osc = ctx.createOscillator();
+                var gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(n.f, now + n.t);
+                gain.gain.setValueAtTime(0.0001, now + n.t);
+                gain.gain.exponentialRampToValueAtTime(0.14, now + n.t + 0.018);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + n.t + n.d);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now + n.t);
+                osc.stop(now + n.t + n.d + 0.02);
+            });
+        } catch (e) {}
+    }
+    window.ggPlayNotificationSound = playNotificationSound;
+
+    // Unlock AudioContext on first user interaction for browsers with autoplay policies
+    var pendingSoundTone = null;
+    function unlockAudio() {
+        var ctx = getAudioCtx();
+        if (ctx && pendingSoundTone) {
+            var t = pendingSoundTone;
+            pendingSoundTone = null;
+            playNotificationSound(t);
+        }
+    }
+    ['click', 'keydown', 'touchstart'].forEach(function (evName) {
+        document.addEventListener(evName, unlockAudio, { once: true, passive: true });
+    });
+
+    // Play chime when unread notification bell count increases
+    var bellCountEl = document.querySelector('.bell-count');
+    var currentUnread = bellCountEl ? (parseInt(bellCountEl.textContent, 10) || 0) : 0;
+    try {
+        var prevUnread = parseInt(sessionStorage.getItem('gg_last_unread') || '0', 10) || 0;
+        if (currentUnread > prevUnread) {
+            var ctxNow = getAudioCtx();
+            if (ctxNow && ctxNow.state === 'running') {
+                playNotificationSound('info');
+            } else {
+                pendingSoundTone = 'info';
+            }
+        }
+        sessionStorage.setItem('gg_last_unread', String(currentUnread));
+    } catch (e) {}
 
     // Print buttons
     document.querySelectorAll('[data-print]').forEach(function (b) {
@@ -325,6 +503,12 @@
         el.querySelector('span').textContent = message;
         stack.appendChild(el);
         requestAnimationFrame(function () { el.classList.add('show'); });
+        var ctxCheck = getAudioCtx();
+        if (ctxCheck && ctxCheck.state === 'running') {
+            playNotificationSound(tone);
+        } else {
+            pendingSoundTone = tone;
+        }
         var timer = setTimeout(function () { dismiss(); }, 5000);
         function dismiss() {
             clearTimeout(timer);

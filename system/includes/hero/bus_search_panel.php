@@ -5,8 +5,7 @@
  * Expects optional $places (array) and $today (string) in scope.
  */
 $today = $today ?? date('Y-m-d');
-$nepalDefaults = ['Kathmandu', 'Pokhara', 'Butwal', 'Chitwan', 'Biratnagar', 'Dhading Besi', 'Gorkha', 'Baglung'];
-$allPlaces = array_values(array_unique(array_merge($places ?? [], $nepalDefaults)));
+$allPlaces = array_values(array_unique(array_filter(array_map('trim', $places ?? []))));
 sort($allPlaces, SORT_NATURAL | SORT_FLAG_CASE);
 ?>
 <form class="gg-search-panel" method="get" action="<?= e(url('search.php')) ?>" id="find-bus">

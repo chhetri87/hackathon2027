@@ -629,7 +629,7 @@ require __DIR__ . '/../includes/header.php';
                     <div class="photo-previews" data-photo-previews></div>
                     <button type="button" class="upload-zone-btn" data-add-photo>
                         <i class="fa-solid fa-cloud-arrow-up"></i>
-                        <span data-add-label>Upload Bus Photo</span>
+                        <span data-add-label>Choose photo</span>
                     </button>
                 </div>
             </div>

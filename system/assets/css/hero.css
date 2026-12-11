@@ -38,6 +38,13 @@
     font-family: var(--gg-sans);
     padding: 0 0 64px;
     isolation: isolate;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.gg-hero input,
+.gg-hero textarea {
+    user-select: text;
+    -webkit-user-select: text;
 }
 
 /* Animated background gradient blobs */

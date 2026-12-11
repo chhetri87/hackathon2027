@@ -7,7 +7,7 @@ require_once __DIR__ . '/includes/bootstrap.php';
 
 $routes = db_all(
     "SELECT r.id, r.source, r.destination, r.estimated_duration_min,
-            o.id AS operator_id, o.organization_name,
+            o.id AS operator_id, o.organization_name, u.full_name AS operator_name,
             (SELECT MIN(s.fare) FROM schedules s JOIN buses b ON b.id = s.bus_id
              WHERE s.route_id = r.id AND s.status = 'scheduled' AND s.travel_date >= CURDATE() AND b.active = 1) AS min_fare,
             (SELECT COUNT(*) FROM schedules s JOIN buses b ON b.id = s.bus_id
@@ -18,6 +18,7 @@ $routes = db_all(
              WHERE s.route_id = r.id AND b.active = 1) AS vehicle_types
      FROM routes r
      JOIN operators o ON o.id = r.operator_id
+     JOIN users u     ON u.id = o.user_id
      WHERE r.active = 1 AND o.verification_status = 'approved'
      ORDER BY upcoming_count DESC, r.source ASC, r.destination ASC"
 );
@@ -77,14 +78,15 @@ require __DIR__ . '/includes/header.php';
         <?php foreach ($routes as $rt):
             $stList  = $stopsByRoute[(int) $rt['id']] ?? [];
             $stNames = array_column($stList, 'stop_name');
-            $hay     = mb_strtolower($rt['source'] . ' ' . $rt['destination'] . ' ' . $rt['organization_name'] . ' ' . implode(' ', $stNames));
+            $opLabel = trim((string) ($rt['operator_name'] ?: $rt['organization_name']));
+            $hay     = mb_strtolower($rt['source'] . ' ' . $rt['destination'] . ' ' . $opLabel . ' ' . $rt['organization_name'] . ' ' . implode(' ', $stNames));
             $sDate   = $rt['next_date'] ?: date('Y-m-d');
             $searchUrl = url('search.php?from=' . urlencode($rt['source']) . '&to=' . urlencode($rt['destination']) . '&date=' . urlencode($sDate));
         ?>
         <article class="card rt-card" data-origin="<?= e(mb_strtolower($rt['source'])) ?>" data-hay="<?= e($hay) ?>" style="margin:0;padding:22px;border-radius:18px;display:flex;flex-direction:column;gap:12px;border:1px solid #e4ece7;box-shadow:0 6px 22px rgba(15,23,42,.04)">
             <div class="row between" style="gap:8px;align-items:center;flex-wrap:wrap">
                 <a href="<?= e(url('yatayat.php?id=' . (int) $rt['operator_id'])) ?>" style="text-decoration:none;font-size:.82rem;font-weight:700;color:var(--brand-dark);background:#f0fdf4;border:1px solid #bbf7d0;padding:4px 10px;border-radius:999px">
-                    <i class="fa-solid fa-bus"></i> <?= e($rt['organization_name']) ?>
+                    <i class="fa-solid fa-user-tie"></i> <?= e($opLabel) ?>
                 </a>
                 <span class="tag" style="background:#f8fafc;border:1px solid #e2e8f0">
                     <i class="fa-regular fa-clock"></i> ~<?= e(fmt_duration((int) $rt['estimated_duration_min'])) ?>

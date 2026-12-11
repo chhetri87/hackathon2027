@@ -22,6 +22,11 @@ if (!$op) {
 }
 
 $buses = db_all("SELECT * FROM buses WHERE operator_id = ? AND active = 1 ORDER BY id DESC", [$opId]);
+$rentalVehicles = [];
+try {
+    $rentalVehicles = db_all("SELECT * FROM rental_vehicles WHERE operator_id = ? AND active = 1 ORDER BY id DESC", [$opId]);
+} catch (Throwable $ignored) {}
+$totalActiveVehicles = count($buses) + count($rentalVehicles);
 
 $routes = db_all("SELECT r.* FROM routes r WHERE r.operator_id = ? AND r.active = 1 ORDER BY r.source, r.destination", [$opId]);
 $stopsByRoute = [];
@@ -61,10 +66,10 @@ try {
         "SELECT rv.rating, rv.comment, rv.created_at, u.full_name AS passenger_name, u.avatar AS passenger_avatar,
                 r.source, r.destination, s.travel_date
          FROM reviews rv
-         JOIN users u     ON u.id = rv.passenger_id
-         JOIN bookings bk ON bk.id = rv.booking_id
-         JOIN schedules s ON s.id = bk.schedule_id
-         JOIN routes r    ON r.id = s.route_id
+         JOIN users u          ON u.id = rv.passenger_id
+         LEFT JOIN bookings bk ON bk.id = rv.booking_id
+         LEFT JOIN schedules s ON s.id = bk.schedule_id
+         LEFT JOIN routes r    ON r.id = s.route_id
          WHERE rv.operator_id = ? AND rv.moderation_status = 'published'
          ORDER BY rv.created_at DESC
          LIMIT 20",
@@ -75,17 +80,21 @@ try {
 $opInit = mb_strtoupper(mb_substr((string) $op['organization_name'], 0, 2));
 $uniqueDates = array_values(array_unique(array_column($schedules, 'travel_date')));
 $pageTitle = $op['organization_name'] . ' — Yatayat Profile';
-$fullWidthPage = true;
 require __DIR__ . '/includes/header.php';
 ?>
 <style>
+html { scroll-behavior: smooth; }
+#departures, #reviews { scroll-margin-top: 92px; }
 .yt-hero {
     background: radial-gradient(circle at 12% 20%, rgba(181,217,140,.28), transparent 46%),
                 radial-gradient(circle at 88% 15%, rgba(198,228,241,.36), transparent 44%),
                 linear-gradient(180deg, #f5f9f4 0%, #ffffff 100%);
-    border-bottom: 1px solid #e5efe7;
-    padding: 34px 0 38px;
+    border: 1px solid #dfece3;
+    border-radius: 20px;
+    padding: 26px 28px 30px;
+    margin-bottom: 26px;
 }
+.yt-hero > .container { padding: 0; max-width: none; }
 .yt-title {
     font-family: 'Source Serif 4', Georgia, serif;
     font-size: clamp(1.75rem, 3vw, 2.45rem);
@@ -215,17 +224,17 @@ require __DIR__ . '/includes/header.php';
         </div>
 
         <div class="yt-stat-row">
-            <div class="yt-stat">
+            <a class="yt-stat" href="#reviews" style="text-decoration:none;color:inherit">
                 <span class="yt-stat-ic" style="background:#fef3c7;color:#d97706"><i class="fa-solid fa-star"></i></span>
                 <div>
                     <strong style="display:block;font-size:1.05rem;line-height:1.1"><?= $avgRating !== null ? e($avgRating) . ' / 5.0' : 'New' ?></strong>
                     <small class="muted"><?= $reviewCount ?> verified review<?= $reviewCount === 1 ? '' : 's' ?></small>
                 </div>
-            </div>
+            </a>
             <div class="yt-stat">
                 <span class="yt-stat-ic"><i class="fa-solid fa-bus"></i></span>
                 <div>
-                    <strong style="display:block;font-size:1.05rem;line-height:1.1"><?= count($buses) ?> Active Bus<?= count($buses) === 1 ? '' : 'es' ?></strong>
+                    <strong style="display:block;font-size:1.05rem;line-height:1.1"><?= $totalActiveVehicles ?> Active Vehicle<?= $totalActiveVehicles === 1 ? '' : 's' ?></strong>
                     <small class="muted">Inspected fleet</small>
                 </div>
             </div>
@@ -255,12 +264,13 @@ require __DIR__ . '/includes/header.php';
                 <span class="why-eyebrow" style="margin-bottom:6px"><i class="fa-solid fa-bus"></i> Fleet Showcase</span>
                 <h2>Buses &amp; Amenities</h2>
             </div>
-            <span class="muted" style="font-size:.86rem"><?= count($buses) ?> active vehicle<?= count($buses) === 1 ? '' : 's' ?></span>
+            <span class="muted" style="font-size:.86rem"><?= $totalActiveVehicles ?> active vehicle<?= $totalActiveVehicles === 1 ? '' : 's' ?></span>
         </div>
 
-        <?php if (!$buses): ?>
-            <div class="card"><p class="muted" style="margin:0">No active buses listed right now.</p></div>
+        <?php if (!$buses && !$rentalVehicles): ?>
+            <div class="card"><p class="muted" style="margin:0">No active vehicles listed right now.</p></div>
         <?php else: ?>
+            <?php if ($buses): ?>
             <div class="grid <?= count($buses) === 1 ? '' : 'grid-2' ?>" style="gap:20px">
                 <?php foreach ($buses as $bus):
                     $photos = [];
@@ -332,6 +342,47 @@ require __DIR__ . '/includes/header.php';
                 </article>
                 <?php endforeach; ?>
             </div>
+            <?php endif; ?>
+
+            <?php if ($rentalVehicles): ?>
+            <div class="grid <?= count($rentalVehicles) === 1 ? '' : 'grid-2' ?>" style="gap:20px;margin-top:<?= $buses ? '20px' : '0' ?>">
+                <?php foreach ($rentalVehicles as $rv):
+                    $perks = array_values(array_filter(array_map('trim', explode(',', (string) ($rv['perks'] ?? '')))));
+                ?>
+                <article class="card" style="margin:0;padding:0;overflow:hidden;border-radius:18px;border:1px solid #e4ece7">
+                    <?php if (!empty($rv['photo'])): ?>
+                        <a href="<?= e(url($rv['photo'])) ?>" target="_blank" rel="noopener" style="display:block;background:#f1f5f9">
+                            <img src="<?= e(url($rv['photo'])) ?>" alt="<?= e($rv['vehicle_name']) ?>" style="width:100%;height:220px;object-fit:cover;display:block">
+                        </a>
+                    <?php endif; ?>
+                    <div style="padding:20px 22px">
+                        <div class="row between" style="gap:10px;margin-bottom:8px;flex-wrap:wrap">
+                            <div>
+                                <h3 style="margin:0;font-size:1.15rem;color:#0f172a"><?= e($rv['vehicle_name']) ?></h3>
+                                <div class="muted" style="font-size:.84rem;margin-top:2px">
+                                    <?= e(ucfirst((string) $rv['category'])) ?> · <strong><?= (int) $rv['seats'] ?> seats</strong> · Rental
+                                </div>
+                            </div>
+                            <span class="badge badge-approved">For Rent · <?= e(npr((int) $rv['rate_per_day'])) ?>/day</span>
+                        </div>
+                        <?php if (!empty($rv['description'])): ?>
+                            <p style="margin:10px 0;font-size:.9rem;color:#334155;line-height:1.55;white-space:pre-line"><?= e($rv['description']) ?></p>
+                        <?php endif; ?>
+                        <?php if ($perks): ?>
+                            <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
+                                <?php foreach ($perks as $pk): ?>
+                                    <span class="tag" style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0"><i class="fa-solid fa-check" style="font-size:.72rem"></i> <?= e($pk) ?></span>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+                            <a class="btn btn-sm btn-solid-pill" href="<?= e(url('rentals.php')) ?>" style="text-decoration:none;padding:7px 16px">Book Rental →</a>
+                        </div>
+                    </div>
+                </article>
+                <?php endforeach; ?>
+            </div>
+            <?php endif; ?>
         <?php endif; ?>
     </section>
 
@@ -449,7 +500,13 @@ require __DIR__ . '/includes/header.php';
                                     <?php endif; ?>
                                     <div>
                                         <strong style="display:block;font-size:.92rem"><?= e($rv['passenger_name']) ?></strong>
-                                        <small class="muted"><?= e($rv['source']) ?> → <?= e($rv['destination']) ?> · <?= e(fmt_date($rv['travel_date'])) ?></small>
+                                        <small class="muted">
+                                            <?php if (!empty($rv['source']) && !empty($rv['destination'])): ?>
+                                                <?= e($rv['source']) ?> → <?= e($rv['destination']) ?> · <?= e(fmt_date($rv['travel_date'])) ?>
+                                            <?php else: ?>
+                                                Verified Passenger · <?= e(fmt_date($rv['created_at'])) ?>
+                                            <?php endif; ?>
+                                        </small>
                                     </div>
                                 </div>
                                 <span style="color:#f59e0b;font-size:.82rem;white-space:nowrap">

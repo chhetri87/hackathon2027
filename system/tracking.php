@@ -230,7 +230,6 @@ require __DIR__ . '/includes/header.php';
                         }
                     });
                     if (animator) {
-                        if (hasLoc) animator.jumpTo(initLat, initLng);
                         animator.start();
                     }
                 }

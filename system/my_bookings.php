@@ -4,6 +4,50 @@ require_once __DIR__ . '/includes/bootstrap.php';
 $user = require_login('passenger');
 expire_holds();
 
+if (is_post()) {
+    csrf_verify();
+    $action = input('action');
+
+    if ($action === 'delete_booking') {
+        $bid = input_int('booking_id');
+        $bk  = db_one('SELECT id, booking_reference FROM bookings WHERE id = ? AND passenger_id = ?', [$bid, $user['id']]);
+        if ($bk) {
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                foreach ([
+                    ['DELETE FROM reviews WHERE booking_id = ?', [$bid]],
+                    ['DELETE FROM tickets WHERE booking_id = ?', [$bid]],
+                    ['DELETE FROM payments WHERE booking_id = ?', [$bid]],
+                    ['DELETE FROM booking_seats WHERE booking_id = ?', [$bid]],
+                    ['DELETE FROM bookings WHERE id = ? AND passenger_id = ?', [$bid, $user['id']]],
+                ] as [$sql, $params]) {
+                    try { db_exec($sql, $params); } catch (Throwable $ignored) {}
+                }
+                $pdo->commit();
+                audit('booking_deleted_by_passenger', 'booking', $bid, $bk['booking_reference']);
+                flash('success', "Deleted seat booking {$bk['booking_reference']}.");
+            } catch (Throwable $t) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                flash('error', 'Could not delete booking.');
+            }
+        }
+        redirect('my_bookings.php');
+    }
+
+    if ($action === 'delete_rental') {
+        $rid = input_int('rental_id');
+        $rr  = db_one('SELECT id, vehicle_type FROM rental_requests WHERE id = ? AND passenger_id = ?', [$rid, $user['id']]);
+        if ($rr) {
+            db_exec('DELETE FROM rental_requests WHERE id = ? AND passenger_id = ?', [$rid, $user['id']]);
+            $rRef = 'RNT-' . str_pad((string) $rid, 4, '0', STR_PAD_LEFT);
+            audit('rental_deleted_by_passenger', 'rental', $rid, $rRef . ' (' . $rr['vehicle_type'] . ')');
+            flash('success', "Deleted rental booking {$rRef}.");
+        }
+        redirect('my_bookings.php#rental-bookings');
+    }
+}
+
 $bookings = db_all(
     "SELECT bk.*, s.travel_date, s.departure_time, r.source, r.destination, o.organization_name
      FROM bookings bk
@@ -64,6 +108,14 @@ require __DIR__ . '/includes/header.php';
                             <?php if (in_array($b['status'], ['approved', 'completed'], true)): ?>
                                 <a class="btn btn-sm btn-primary" href="<?= e(url('ticket.php?ref=' . urlencode($b['booking_reference']))) ?>">Ticket</a>
                             <?php endif; ?>
+                            <form method="post" style="margin:0;display:inline" data-confirm="Permanently delete seat booking <?= e($b['booking_reference']) ?>?">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="delete_booking">
+                                <input type="hidden" name="booking_id" value="<?= (int) $b['id'] ?>">
+                                <button type="submit" class="btn btn-sm" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca" title="Delete booking">
+                                    <i class="fa-regular fa-trash-can"></i> Delete
+                                </button>
+                            </form>
                         </td>
                     </tr>
                 <?php endforeach; ?>
@@ -136,6 +188,14 @@ require __DIR__ . '/includes/header.php';
                             <?php if (in_array($pSt, ['paid', 'partial'], true)): ?>
                                 <a class="btn btn-sm" href="<?= e(url('rental_bill.php?id=' . (int) $rr['id'])) ?>" style="text-decoration:none">Bill</a>
                             <?php endif; ?>
+                            <form method="post" style="margin:0;display:inline" data-confirm="Permanently delete rental booking <?= e($rRef) ?>?">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="delete_rental">
+                                <input type="hidden" name="rental_id" value="<?= (int) $rr['id'] ?>">
+                                <button type="submit" class="btn btn-sm" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca" title="Delete rental booking">
+                                    <i class="fa-regular fa-trash-can"></i> Delete
+                                </button>
+                            </form>
                         </td>
                     </tr>
                 <?php endforeach; ?>

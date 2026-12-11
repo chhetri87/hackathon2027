@@ -15,12 +15,37 @@ $popular = db_all("SELECT r.source, r.destination, COUNT(DISTINCT o.id) AS opera
 $today = date('Y-m-d');
 $homePromos = active_promo_codes();
 
+// Live active vehicles added by approved operators (with their nearest upcoming schedule/route)
+$liveVehicles = [];
+try {
+    $liveVehicles = db_all(
+        "SELECT b.id, b.bus_name, b.registration_number, b.bus_type, b.capacity, b.amenities, b.bus_photos,
+                o.id AS operator_id, o.organization_name, u.full_name AS operator_name,
+                ns.id AS next_schedule_id, ns.travel_date, ns.departure_time, ns.fare,
+                nr.source AS next_source, nr.destination AS next_dest
+         FROM buses b
+         JOIN operators o ON o.id = b.operator_id
+         JOIN users u     ON u.id = o.user_id
+         LEFT JOIN schedules ns ON ns.id = (
+             SELECT s2.id FROM schedules s2
+             WHERE s2.bus_id = b.id AND s2.status = 'scheduled'
+               AND CONCAT(s2.travel_date, ' ', s2.departure_time) >= NOW()
+             ORDER BY s2.travel_date ASC, s2.departure_time ASC
+             LIMIT 1
+         )
+         LEFT JOIN routes nr ON nr.id = ns.route_id
+         WHERE b.active = 1 AND o.verification_status = 'approved'
+         ORDER BY (ns.id IS NOT NULL) DESC, b.id DESC
+         LIMIT 24"
+    );
+} catch (Throwable $ignored) {}
+
 // Verified Yatayat operator profiles with live fleet/route counts and passenger ratings
 $yatayats = [];
 $yatayatReviews = [];
 try {
     $yatayats = db_all(
-        "SELECT o.id, o.organization_name, o.address, o.contact_phone, u.avatar,
+        "SELECT o.id, o.organization_name, o.address, o.contact_phone, u.full_name AS owner_name, u.avatar,
                 (SELECT COUNT(*) FROM buses b WHERE b.operator_id = o.id AND b.active = 1) AS bus_count,
                 (SELECT COUNT(*) FROM routes r WHERE r.operator_id = o.id AND r.active = 1) AS route_count,
                 (SELECT ROUND(AVG(rv.rating), 1) FROM reviews rv WHERE rv.operator_id = o.id AND rv.moderation_status = 'published') AS avg_rating,
@@ -58,7 +83,7 @@ require __DIR__ . '/includes/header.php';
 require __DIR__ . '/includes/hero/gaungadi_hero.php';
 ?>
 
-<div class="container" style="padding-top:34px">
+<div class="container" id="about" style="padding-top:34px;scroll-margin-top:78px">
     <section class="feature-strip" aria-label="Platform highlights">
         <div class="feature-strip-item">
             <div class="feature-strip-icon" aria-hidden="true"><i class="fa-solid fa-ticket"></i></div>
@@ -82,7 +107,7 @@ require __DIR__ . '/includes/hero/gaungadi_hero.php';
         </div>
     </section>
 
-    <section class="why-section" id="about">
+    <section class="why-section">
         <div class="why-lead">
             <span class="why-eyebrow"><i class="fa-solid fa-sparkles"></i> Built for Nepal</span>
             <h2>Why Choose <em><?= e(setting('site_name', APP_NAME)) ?></em>?</h2>
@@ -143,49 +168,186 @@ require __DIR__ . '/includes/hero/gaungadi_hero.php';
         </div>
     </section>
 
+    <?php if ($liveVehicles): ?>
+    <section class="how-section" id="vehicles" aria-label="Available vehicles" style="padding-top:10px">
+        <div class="how-head">
+            <span class="why-eyebrow"><i class="fa-solid fa-bus"></i> Live Fleet</span>
+            <h2>Available <em>Vehicles</em> Across Nepal</h2>
+            <p>Browse verified buses, microbuses, and 4WD jeeps published directly by approved Yatayat operators.</p>
+        </div>
+        <div class="grid grid-3" id="homeVehiclesGrid" style="gap:18px;align-items:stretch">
+            <?php foreach ($liveVehicles as $lvIdx => $lv):
+                $photos = !empty($lv['bus_photos']) ? (json_decode((string) $lv['bus_photos'], true) ?: []) : [];
+                $thumb  = !empty($photos[0]) ? url($photos[0]) : null;
+                $bookHref = !empty($lv['next_schedule_id'])
+                    ? url('schedule.php?id=' . (int) $lv['next_schedule_id'])
+                    : url('yatayat.php?id=' . (int) $lv['operator_id']);
+                $isExtra = $lvIdx >= 3;
+            ?>
+            <article class="card<?= $isExtra ? ' home-veh-extra' : '' ?>" style="margin:0;padding:16px;border-radius:16px;display:<?= $isExtra ? 'none' : 'flex' ?>;flex-direction:column;gap:10px;border:1px solid #e1ede6;box-shadow:0 8px 22px rgba(15,23,42,.05)">
+                <?php if ($thumb): ?>
+                    <img src="<?= e($thumb) ?>" alt="<?= e($lv['bus_name']) ?>" style="width:100%;height:148px;object-fit:cover;border-radius:12px;border:1px solid var(--line)">
+                <?php else: ?>
+                    <div style="width:100%;height:148px;border-radius:12px;background:linear-gradient(135deg,#eef8f3,#dff1e7);color:var(--brand);font-size:2.2rem;display:flex;align-items:center;justify-content:center;border:1px solid #d4e8dc">
+                        <i class="fa-solid fa-bus"></i>
+                    </div>
+                <?php endif; ?>
+                <div class="row between" style="gap:8px;align-items:flex-start;flex-wrap:nowrap">
+                    <div style="min-width:0">
+                        <strong style="font-size:1rem;color:#0f172a;display:block;line-height:1.25"><?= e($lv['bus_name']) ?></strong>
+                        <small class="muted" style="font-size:.76rem"><i class="fa-solid fa-user-tie" style="color:var(--brand);margin-right:3px"></i><?= e($lv['operator_name'] ?: $lv['organization_name']) ?> · <?= e($lv['registration_number']) ?></small>
+                    </div>
+                    <span class="tag" style="background:#eef7f2;color:#0f5c42;font-weight:700;font-size:.72rem;white-space:nowrap;flex-shrink:0"><?= e($lv['bus_type'] ?: 'Standard') ?></span>
+                </div>
+                <div class="row" style="gap:6px;flex-wrap:wrap;font-size:.75rem">
+                    <span class="tag"><i class="fa-solid fa-chair"></i> <?= (int) $lv['capacity'] ?> Seats</span>
+                    <?php if (!empty($lv['next_source']) && !empty($lv['next_dest'])): ?>
+                        <span class="tag" style="background:#f8fafc"><i class="fa-solid fa-route" style="color:var(--brand)"></i> <?= e($lv['next_source']) ?> → <?= e($lv['next_dest']) ?></span>
+                    <?php endif; ?>
+                </div>
+                <div class="row between" style="margin-top:auto;padding-top:10px;border-top:1px solid var(--line);align-items:center;gap:8px">
+                    <div>
+                        <?php if (!empty($lv['fare'])): ?>
+                            <strong style="font-size:1.02rem;color:#0f5c42"><?= e(npr((float) $lv['fare'])) ?></strong>
+                            <small class="muted" style="display:block;font-size:.72rem"><?= e(fmt_date($lv['travel_date'])) ?> · <?= e(fmt_time($lv['departure_time'])) ?></small>
+                        <?php else: ?>
+                            <small class="muted" style="font-size:.76rem">Active fleet</small>
+                        <?php endif; ?>
+                    </div>
+                    <a class="btn btn-sm btn-solid-pill" href="<?= e($bookHref) ?>" style="text-decoration:none;padding:6px 14px;font-size:.78rem">
+                        <?= !empty($lv['next_schedule_id']) ? 'Book Seats →' : 'View Fleet →' ?>
+                    </a>
+                </div>
+            </article>
+            <?php endforeach; ?>
+        </div>
+        <?php if (count($liveVehicles) > 3): ?>
+        <div style="text-align:center;margin-top:20px">
+            <button type="button" id="toggleHomeVehiclesBtn" class="btn btn-outline-pill" style="padding:9px 24px;font-weight:700">
+                View More Vehicles (<?= count($liveVehicles) - 3 ?>) <i class="fa-solid fa-chevron-down" style="margin-left:5px;font-size:.78rem"></i>
+            </button>
+        </div>
+        <script>
+        (function () {
+            var btn = document.getElementById('toggleHomeVehiclesBtn');
+            if (!btn) return;
+            var expanded = false;
+            var extraCount = <?= count($liveVehicles) - 3 ?>;
+            btn.addEventListener('click', function () {
+                expanded = !expanded;
+                document.querySelectorAll('#homeVehiclesGrid .home-veh-extra').forEach(function (card) {
+                    card.style.display = expanded ? 'flex' : 'none';
+                });
+                btn.innerHTML = expanded
+                    ? 'Show Less <i class="fa-solid fa-chevron-up" style="margin-left:5px;font-size:.78rem"></i>'
+                    : 'View More Vehicles (' + extraCount + ') <i class="fa-solid fa-chevron-down" style="margin-left:5px;font-size:.78rem"></i>';
+            });
+        })();
+        </script>
+        <?php endif; ?>
+    </section>
+    <?php endif; ?>
+
     <?php if ($homePromos): ?>
+    <style>
+        .home-coupon-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 430px));
+            justify-content: center;
+            gap: 18px;
+        }
+        .home-coupon-card {
+            position: relative;
+            display: flex;
+            align-items: stretch;
+            background: #fff;
+            border: 1px solid #d9e8df;
+            border-radius: 14px;
+            overflow: visible;
+            box-shadow: 0 8px 22px rgba(15, 23, 42, .06);
+            transition: transform .18s ease, box-shadow .18s ease;
+        }
+        .home-coupon-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 30px rgba(15, 92, 66, .12);
+        }
+        .home-coupon-stub {
+            position: relative;
+            width: 108px;
+            flex-shrink: 0;
+            background: linear-gradient(155deg, #1b7a57, #0f523a);
+            color: #fff;
+            border-radius: 13px 0 0 13px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 14px 10px;
+            text-align: center;
+            border-right: 2px dashed rgba(255, 255, 255, .45);
+        }
+        .home-coupon-card[data-cat="discount"] .home-coupon-stub {
+            background: linear-gradient(155deg, #0d7a8a, #0e5466);
+        }
+        .home-coupon-stub::before,
+        .home-coupon-stub::after {
+            content: "";
+            position: absolute;
+            right: -9px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--bg, #f7fbf8);
+            border: 1px solid #d9e8df;
+            z-index: 2;
+        }
+        .home-coupon-stub::before { top: -9px; }
+        .home-coupon-stub::after  { bottom: -9px; }
+        .home-coupon-val { font-size: 1.38rem; font-weight: 800; line-height: 1.05; letter-spacing: -.02em; }
+        .home-coupon-off { font-size: .68rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; opacity: .9; margin-top: 2px; }
+        .home-coupon-cat { margin-top: 8px; font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; background: rgba(255, 255, 255, .18); padding: 2px 7px; border-radius: 999px; }
+        .home-coupon-body { flex: 1; min-width: 0; padding: 13px 16px 13px 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+        .home-coupon-body h3 { margin: 0 0 2px; font-size: .98rem; color: #0f172a; line-height: 1.25; }
+        .home-coupon-body p  { margin: 0; font-size: .8rem; color: #475569; line-height: 1.35; }
+        .home-coupon-meta    { font-size: .72rem; color: #64748b; line-height: 1.35; }
+        .home-coupon-foot    { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px dashed #e2ece6; }
+        .home-coupon-code    { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .82rem; font-weight: 800; letter-spacing: .08em; color: #0f5c42; background: #f1faf5; border: 1px dashed #8cc5a6; padding: 4px 10px; border-radius: 8px; }
+    </style>
     <section class="how-section" id="offers" aria-label="Exclusive offers and promo codes" style="padding-top:10px">
         <div class="how-head">
             <span class="why-eyebrow"><i class="fa-solid fa-tags"></i> Deals &amp; Discounts</span>
             <h2>Exclusive <em>Offers</em> &amp; Promo Codes</h2>
-            <p>Copy a promo code below and apply it during ticket booking to unlock instant savings.</p>
+            <p>Copy a promo code below and apply it during ticket or rental booking to unlock instant savings.</p>
         </div>
-        <div class="grid grid-3" style="gap:18px;align-items:stretch">
+        <div class="home-coupon-grid">
             <?php foreach ($homePromos as $pr):
-                $discLabel = $pr['discount_type'] === 'percent'
-                    ? ((int) $pr['discount_value'] . '% OFF')
-                    : ('Rs. ' . (int) $pr['discount_value'] . ' OFF');
+                $isPct   = $pr['discount_type'] === 'percent';
+                $stubVal = $isPct ? ((int) $pr['discount_value'] . '%') : ('Rs.' . (int) $pr['discount_value']);
+                $cat     = ($pr['category'] ?? 'offer') === 'discount' ? 'discount' : 'offer';
                 $orgLabel = !empty($pr['organization_name']) ? $pr['organization_name'] : 'All Verified Yatayats';
+                $metaParts = [$orgLabel];
+                if ((float) $pr['min_fare'] > 0) $metaParts[] = 'Min fare ' . npr((float) $pr['min_fare']);
+                if (!empty($pr['expires_at']))   $metaParts[] = 'Valid till ' . fmt_date($pr['expires_at']);
+                $metaParts[] = '1 use per passenger';
             ?>
-            <article class="card" style="margin:0;display:flex;flex-direction:column;border-radius:18px;padding:20px;border:1.5px dashed #b9dbc8;background:linear-gradient(180deg,#ffffff 0%,#f7fcf9 100%);box-shadow:0 8px 24px rgba(15,34,24,.05)">
-                <div class="row between" style="align-items:center;gap:8px;margin-bottom:10px">
-                    <span class="badge" style="background:var(--brand);color:#fff;font-weight:800;font-size:.82rem;padding:4px 11px;border-radius:999px">
-                        <i class="fa-solid fa-percent" style="margin-right:4px"></i><?= e($discLabel) ?>
-                    </span>
-                    <small style="color:#4f665a;font-weight:600;font-size:.76rem">
-                        <i class="fa-solid fa-bus" style="color:var(--brand);margin-right:3px"></i><?= e($orgLabel) ?>
-                    </small>
+            <article class="home-coupon-card" data-cat="<?= e($cat) ?>">
+                <div class="home-coupon-stub">
+                    <div class="home-coupon-val"><?= e($stubVal) ?></div>
+                    <div class="home-coupon-off">OFF</div>
+                    <span class="home-coupon-cat"><?= e($cat) ?></span>
                 </div>
-                <strong style="font-size:1.05rem;color:#12261d;display:block;margin-bottom:4px"><?= e($pr['title']) ?></strong>
-                <p style="margin:0 0 12px;color:#53685d;font-size:.86rem;line-height:1.45;flex:1">
-                    <?= e($pr['description'] ?: 'Apply this promo code at checkout for an instant ticket discount.') ?>
-                </p>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;font-size:.75rem;color:#5c7065">
-                    <?php if ((float) $pr['min_fare'] > 0): ?>
-                        <span class="tag">Min fare: <?= e(npr((float) $pr['min_fare'])) ?></span>
-                    <?php endif; ?>
-                    <?php if ($pr['max_discount'] !== null && (float) $pr['max_discount'] > 0): ?>
-                        <span class="tag">Max off: <?= e(npr((float) $pr['max_discount'])) ?></span>
-                    <?php endif; ?>
-                    <?php if (!empty($pr['expires_at'])): ?>
-                        <span class="tag">Valid till <?= e(fmt_date($pr['expires_at'])) ?></span>
-                    <?php endif; ?>
-                </div>
-                <div class="row between" style="align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:#eef7f2;border:1px solid #cce3d6">
-                    <code style="font-family:ui-monospace,Consolas,monospace;font-weight:800;font-size:.98rem;letter-spacing:.06em;color:#0f5c42"><?= e($pr['code']) ?></code>
-                    <button type="button" class="btn btn-sm btn-primary" data-copy-promo="<?= e($pr['code']) ?>" style="border-radius:9px;padding:5px 12px;font-size:.78rem">
-                        <i class="fa-regular fa-copy"></i> Copy
-                    </button>
+                <div class="home-coupon-body">
+                    <div>
+                        <h3><?= e($pr['title']) ?></h3>
+                        <p><?= e($pr['description'] ?: 'Apply this promo code at checkout for an instant discount.') ?></p>
+                    </div>
+                    <div class="home-coupon-meta"><?= e(implode(' · ', $metaParts)) ?></div>
+                    <div class="home-coupon-foot">
+                        <code class="home-coupon-code"><?= e($pr['code']) ?></code>
+                        <button type="button" class="btn btn-sm btn-solid-pill" data-copy-promo="<?= e($pr['code']) ?>" style="padding:5px 13px;font-size:.78rem">
+                            <i class="fa-regular fa-copy"></i> Copy
+                        </button>
+                    </div>
                 </div>
             </article>
             <?php endforeach; ?>
@@ -274,32 +436,31 @@ require __DIR__ . '/includes/hero/gaungadi_hero.php';
             <div class="op-marquee-track" id="opMarqueeTrack">
                 <?php for ($pass = 0; $pass < 2; $pass++): ?>
                     <?php foreach ($halfOps as $op):
-                        $opInit = mb_strtoupper(mb_substr((string) $op['organization_name'], 0, 2));
+                        $ownerName = trim((string) ($op['owner_name'] ?: $op['organization_name']));
+                        $opInit = mb_strtoupper(mb_substr($ownerName, 0, 2));
                         $opRevs = $yatayatReviews[(int) $op['id']] ?? [];
                         $avg    = $op['avg_rating'] !== null ? number_format((float) $op['avg_rating'], 1) : null;
                         $rcnt   = (int) ($op['review_count'] ?? 0);
                     ?>
                     <article class="card op-marquee-card"<?= $pass === 1 ? ' aria-hidden="true"' : '' ?>>
-                        <div class="row between" style="align-items:flex-start;gap:8px;margin-bottom:9px">
-                            <div class="row" style="gap:9px;min-width:0">
-                                <?php if (!empty($op['avatar'])): ?>
-                                    <img src="<?= e(url($op['avatar'])) ?>" alt="<?= e($op['organization_name']) ?>" style="width:38px;height:38px;border-radius:11px;object-fit:cover;border:1.5px solid #bbf7d0;flex-shrink:0">
-                                <?php else: ?>
-                                    <span style="width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#2e7d5b,#15803d);color:#fff;font-weight:800;font-size:.82rem;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><?= e($opInit) ?></span>
-                                <?php endif; ?>
-                                <div style="min-width:0">
-                                    <strong style="font-size:.9rem;color:#0f172a;display:block;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><?= e($op['organization_name']) ?></strong>
-                                    <small class="muted" style="font-size:.72rem;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><i class="fa-solid fa-location-dot" style="color:var(--brand)"></i> <?= e($op['address']) ?></small>
-                                </div>
-                            </div>
-                            <span class="badge" style="background:#fef3c7;color:#92400e;font-weight:700;font-size:.72rem;padding:3px 7px;white-space:nowrap;flex-shrink:0">
+                        <div class="row between" style="align-items:center;gap:8px;margin-bottom:8px;flex-wrap:nowrap">
+                            <?php if (!empty($op['avatar'])): ?>
+                                <img src="<?= e(url($op['avatar'])) ?>" alt="<?= e($ownerName) ?>" style="width:42px;height:42px;border-radius:12px;object-fit:cover;border:1.5px solid #bbf7d0;flex-shrink:0">
+                            <?php else: ?>
+                                <span style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#2e7d5b,#15803d);color:#fff;font-weight:800;font-size:.86rem;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><?= e($opInit) ?></span>
+                            <?php endif; ?>
+                            <span class="badge" style="background:#fef3c7;color:#92400e;font-weight:700;font-size:.72rem;padding:3px 8px;white-space:nowrap;flex-shrink:0">
                                 <i class="fa-solid fa-star" style="color:#f59e0b"></i> <?= $avg !== null ? e($avg) : 'New' ?>
                             </span>
+                        </div>
+                        <div style="margin-bottom:10px;min-width:0">
+                            <strong style="font-size:.94rem;color:#0f172a;display:block;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><?= e($ownerName) ?></strong>
+                            <small class="muted" style="font-size:.74rem;display:block;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><i class="fa-solid fa-location-dot" style="color:var(--brand)"></i> <?= e($op['address']) ?></small>
                         </div>
 
                         <div class="row" style="gap:5px;flex-wrap:wrap;margin-bottom:10px;font-size:.7rem">
                             <span class="tag" style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;padding:2px 7px"><i class="fa-solid fa-circle-check"></i> Verified</span>
-                            <span class="tag" style="padding:2px 7px"><i class="fa-solid fa-bus"></i> <?= (int) $op['bus_count'] ?> Bus<?= (int) $op['bus_count'] === 1 ? '' : 'es' ?></span>
+                            <span class="tag" style="padding:2px 7px"><i class="fa-solid fa-bus"></i> <?= (int) $op['bus_count'] ?> Vehicle<?= (int) $op['bus_count'] === 1 ? '' : 's' ?></span>
                             <span class="tag" style="padding:2px 7px"><i class="fa-solid fa-route"></i> <?= (int) $op['route_count'] ?> Route<?= (int) $op['route_count'] === 1 ? '' : 's' ?></span>
                             <span class="tag" style="padding:2px 7px"><i class="fa-regular fa-comment-dots"></i> <?= $rcnt ?></span>
                         </div>
@@ -353,7 +514,7 @@ require __DIR__ . '/includes/hero/gaungadi_hero.php';
     </section>
     <?php endif; ?>
 
-    <section class="home-contact" id="contact">
+    <section class="home-contact" id="contact" style="scroll-margin-top:86px">
         <div class="card home-contact-card">
             <div class="grid grid-2" style="gap:28px;align-items:start">
                 <div>

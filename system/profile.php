@@ -5,6 +5,33 @@ $user = require_login('passenger');
 
 if (is_post()) {
     csrf_verify();
+    $formAction = input('form_action', 'profile');
+
+    if ($formAction === 'change_password') {
+        $currentPw = (string) ($_POST['current_password'] ?? '');
+        $newPw     = (string) ($_POST['new_password'] ?? '');
+        $confirmPw = (string) ($_POST['confirm_password'] ?? '');
+
+        if ($currentPw !== '' && !password_verify($currentPw, (string) ($user['password_hash'] ?? ''))) {
+            flash('error', 'Current password is incorrect.');
+            redirect('profile.php#security');
+        }
+        if (mb_strlen($newPw) < 6) {
+            flash('error', 'New password must be at least 6 characters.');
+            redirect('profile.php#security');
+        }
+        if ($newPw !== $confirmPw) {
+            flash('error', 'New password and confirm password do not match.');
+            redirect('profile.php#security');
+        }
+
+        $newHash = password_hash($newPw, PASSWORD_DEFAULT);
+        db_exec('UPDATE users SET password_hash = ? WHERE id = ?', [$newHash, $user['id']]);
+        audit('password_changed', 'user', (int) $user['id'], 'Passenger updated account password from My Profile');
+        flash('success', 'Your password has been updated! You can now sign in with your email and new password.');
+        redirect('profile.php#security');
+    }
+
     $name  = mb_substr(input('full_name'), 0, 120);
     $email = strtolower(mb_substr(trim(input('email')), 0, 160));
     $phone = preg_replace('/\D+/', '', input('phone'));
@@ -105,4 +132,39 @@ require __DIR__ . '/includes/header.php';
         </aside>
     </div>
 </form>
+
+<!-- Change / Set Account Password (works for both Email & Google Sign-In accounts) -->
+<section class="card" id="security" style="margin-top:20px">
+    <div class="row between" style="align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap">
+        <h2 style="margin:0"><i class="fa-solid fa-lock" style="color:var(--brand);margin-right:6px"></i> Change / Set Password</h2>
+        <span class="tag" style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;font-size:.76rem">
+            <i class="fa-brands fa-google"></i> Works for Email &amp; Google Sign-In accounts
+        </span>
+    </div>
+    <p class="muted" style="margin-top:0;font-size:.88rem">
+        Set a new password for <strong><?= e($user['email']) ?></strong>. If you signed up with Google and don't have an old password, simply leave <em>Current password</em> blank.
+    </p>
+    <form method="post" autocomplete="off">
+        <?= csrf_field() ?>
+        <input type="hidden" name="form_action" value="change_password">
+        <div class="grid grid-3" style="gap:14px">
+            <div class="field" style="margin-bottom:0">
+                <label for="current_password">Current password <span class="hint">(optional for Google login)</span></label>
+                <input type="password" id="current_password" name="current_password" maxlength="100" placeholder="Leave blank if Google sign-in">
+            </div>
+            <div class="field" style="margin-bottom:0">
+                <label for="new_password">New password</label>
+                <input type="password" id="new_password" name="new_password" required minlength="6" maxlength="100" placeholder="Minimum 6 characters">
+            </div>
+            <div class="field" style="margin-bottom:0">
+                <label for="confirm_password">Confirm new password</label>
+                <input type="password" id="confirm_password" name="confirm_password" required minlength="6" maxlength="100" placeholder="Re-enter new password">
+            </div>
+        </div>
+        <div class="row" style="margin-top:16px;justify-content:flex-start;gap:12px;align-items:center">
+            <button class="btn btn-solid-pill" type="submit"><i class="fa-solid fa-key"></i> Update Password</button>
+            <span class="hint" style="margin:0">After saving, you can sign in using either Google or your email + new password.</span>
+        </div>
+    </form>
+</section>
 <?php require __DIR__ . '/includes/footer.php'; ?>

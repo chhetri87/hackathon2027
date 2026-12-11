@@ -516,7 +516,7 @@ require __DIR__ . '/../includes/header.php';
                                 <button class="btn btn-sm" type="submit"><?= $rv['active'] ? 'Hide' : 'Show' ?></button>
                             </form>
                         </div>
-                        <form method="post" style="margin:0" onsubmit="return confirm('Delete <?= e($rv['vehicle_name']) ?>?');">
+                        <form method="post" style="margin:0" data-confirm="Delete <?= e($rv['vehicle_name']) ?>?">
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="delete_rental">
                             <input type="hidden" name="vehicle_id" value="<?= (int) $rv['id'] ?>">

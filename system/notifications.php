@@ -114,7 +114,7 @@ require __DIR__ . '/includes/header.php';
                     <button class="btn btn-sm btn-primary" type="submit"><i class="fa-solid fa-check-double"></i> Mark All Read</button>
                 </form>
             <?php endif; ?>
-            <form method="post" style="margin:0" onsubmit="return confirm('Clear all read alerts?');">
+            <form method="post" style="margin:0" data-confirm="Clear all read alerts?">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="clear_read">
                 <button class="btn btn-sm" type="submit"><i class="fa-regular fa-trash-can"></i> Clear Read</button>

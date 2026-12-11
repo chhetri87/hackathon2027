@@ -161,7 +161,7 @@ require __DIR__ . '/includes/header.php';
 <?php else: ?>
     <?php
     $sampleRoutes = db_all(
-        "SELECT r.id, r.source, r.destination, r.estimated_duration_min, o.organization_name,
+        "SELECT r.id, r.source, r.destination, r.estimated_duration_min, o.organization_name, u.full_name AS operator_name,
                 (SELECT MIN(s.fare) FROM schedules s JOIN buses b ON b.id = s.bus_id
                  WHERE s.route_id = r.id AND s.status = 'scheduled' AND s.travel_date >= CURDATE() AND b.active = 1) AS min_fare,
                 (SELECT MIN(s.travel_date) FROM schedules s JOIN buses b ON b.id = s.bus_id
@@ -172,6 +172,7 @@ require __DIR__ . '/includes/header.php';
                  WHERE s.route_id = r.id AND b.active = 1) AS vehicle_types
          FROM routes r
          JOIN operators o ON o.id = r.operator_id
+         JOIN users u     ON u.id = o.user_id
          WHERE r.active = 1 AND o.verification_status = 'approved'
          ORDER BY upcoming_count DESC, r.id DESC
          LIMIT 4"
@@ -190,7 +191,7 @@ require __DIR__ . '/includes/header.php';
                 ?>
                     <article class="card" style="margin:0;padding:18px 20px;border-radius:16px;display:flex;flex-direction:column;gap:10px">
                         <div class="row between" style="align-items:center;gap:8px">
-                            <span class="tag" style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0"><i class="fa-solid fa-bus"></i> <?= e($sr['organization_name']) ?></span>
+                            <span class="tag" style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0"><i class="fa-solid fa-user-tie"></i> <?= e($sr['operator_name'] ?: $sr['organization_name']) ?></span>
                             <small class="muted"><i class="fa-regular fa-clock"></i> ~<?= e(fmt_duration((int) $sr['estimated_duration_min'])) ?></small>
                         </div>
                         <div style="font-size:1.05rem;font-weight:700;color:#0f172a">

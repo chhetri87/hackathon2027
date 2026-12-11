@@ -5,6 +5,30 @@ $user = require_login('passenger');
 expire_holds();
 
 $uid = (int) $user['id'];
+
+$liveVehicles = [];
+try {
+    $liveVehicles = db_all(
+        "SELECT b.id, b.bus_name, b.registration_number, b.bus_type, b.capacity, b.bus_photos,
+                o.id AS operator_id, o.organization_name, u.full_name AS operator_name,
+                ns.id AS next_schedule_id, ns.travel_date, ns.departure_time, ns.fare,
+                nr.source AS next_source, nr.destination AS next_dest
+         FROM buses b
+         JOIN operators o ON o.id = b.operator_id
+         JOIN users u     ON u.id = o.user_id
+         LEFT JOIN schedules ns ON ns.id = (
+             SELECT s2.id FROM schedules s2
+             WHERE s2.bus_id = b.id AND s2.status = 'scheduled'
+               AND CONCAT(s2.travel_date, ' ', s2.departure_time) >= NOW()
+             ORDER BY s2.travel_date ASC, s2.departure_time ASC
+             LIMIT 1
+         )
+         LEFT JOIN routes nr ON nr.id = ns.route_id
+         WHERE b.active = 1 AND o.verification_status = 'approved'
+         ORDER BY (ns.id IS NOT NULL) DESC, b.id DESC
+         LIMIT 24"
+    );
+} catch (Throwable $ignored) {}
 $stats = [
     'total'      => (int) db_val('SELECT COUNT(*) FROM bookings WHERE passenger_id = ?', [$uid]),
     'approved'   => (int) db_val("SELECT COUNT(*) FROM bookings WHERE passenger_id = ? AND status IN ('approved','completed')", [$uid]),
@@ -173,13 +197,6 @@ require __DIR__ . '/includes/header.php';
                         <div class="gx-list-end">
                             <strong><?= e(npr($b['total_fare'])) ?></strong>
                             <?= status_badge($b['status']) ?>
-                            <div style="margin-top:3px;font-size:.76rem">
-                                <a href="<?= e(url('booking.php?ref=' . urlencode($b['booking_reference']))) ?>">Details</a>
-                                <?php if (in_array($b['status'], ['approved', 'completed'], true) && $b['ticket_status']): ?>
-                                    · <a href="<?= e(url('ticket.php?ref=' . urlencode($b['booking_reference']))) ?>">Ticket</a>
-                                    · <a href="<?= e(url('bill.php?ref=' . urlencode($b['booking_reference']))) ?>">Bill</a>
-                                <?php endif; ?>
-                            </div>
                         </div>
                     </li>
                 <?php endforeach; ?>
@@ -187,6 +204,85 @@ require __DIR__ . '/includes/header.php';
         <?php endif; ?>
     </div>
 </section>
+
+<?php if ($liveVehicles): ?>
+<section class="card" style="margin-top:18px">
+    <div class="widget-head">
+        <h2><i class="fa-solid fa-bus" style="color:var(--brand);margin-right:6px"></i> Available Operator Vehicles (<?= count($liveVehicles) ?>)</h2>
+        <a href="<?= e(url('search.php')) ?>">Search all →</a>
+    </div>
+    <div class="grid grid-3" id="dashVehiclesGrid" style="gap:14px">
+        <?php foreach ($liveVehicles as $lvIdx => $lv):
+            $photos = !empty($lv['bus_photos']) ? (json_decode((string) $lv['bus_photos'], true) ?: []) : [];
+            $thumb  = !empty($photos[0]) ? url($photos[0]) : null;
+            $bookHref = !empty($lv['next_schedule_id'])
+                ? url('schedule.php?id=' . (int) $lv['next_schedule_id'])
+                : url('yatayat.php?id=' . (int) $lv['operator_id']);
+            $isExtra = $lvIdx >= 3;
+        ?>
+        <article class="summary-box<?= $isExtra ? ' dash-veh-extra' : '' ?>" style="margin:0;padding:13px;border-radius:14px;display:<?= $isExtra ? 'none' : 'flex' ?>;flex-direction:column;gap:8px;background:#fff">
+            <?php if ($thumb): ?>
+                <img src="<?= e($thumb) ?>" alt="<?= e($lv['bus_name']) ?>" style="width:100%;height:124px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">
+            <?php else: ?>
+                <div style="width:100%;height:124px;border-radius:10px;background:linear-gradient(135deg,#eef8f3,#dff1e7);color:var(--brand);font-size:1.8rem;display:flex;align-items:center;justify-content:center;border:1px solid #d4e8dc">
+                    <i class="fa-solid fa-bus"></i>
+                </div>
+            <?php endif; ?>
+            <div class="row between" style="gap:6px;align-items:flex-start;flex-wrap:nowrap">
+                <div style="min-width:0">
+                    <strong style="font-size:.94rem;display:block;line-height:1.2"><?= e($lv['bus_name']) ?></strong>
+                    <small class="muted" style="font-size:.74rem"><i class="fa-solid fa-user-tie" style="color:var(--brand);margin-right:3px"></i><?= e($lv['operator_name'] ?: $lv['organization_name']) ?> · <?= e($lv['registration_number']) ?></small>
+                </div>
+                <span class="tag" style="background:#eef7f2;color:#0f5c42;font-weight:700;font-size:.7rem;white-space:nowrap;flex-shrink:0"><?= e($lv['bus_type'] ?: 'Standard') ?></span>
+            </div>
+            <div style="font-size:.76rem;color:#475569">
+                <i class="fa-solid fa-chair" style="color:var(--brand)"></i> <?= (int) $lv['capacity'] ?> seats
+                <?php if (!empty($lv['next_source']) && !empty($lv['next_dest'])): ?>
+                    · <strong><?= e($lv['next_source']) ?> → <?= e($lv['next_dest']) ?></strong>
+                <?php endif; ?>
+            </div>
+            <div class="row between" style="margin-top:auto;padding-top:8px;border-top:1px solid var(--line);align-items:center">
+                <?php if (!empty($lv['fare'])): ?>
+                    <div>
+                        <strong style="color:#0f5c42;font-size:.92rem"><?= e(npr((float) $lv['fare'])) ?></strong>
+                        <small class="muted" style="display:block;font-size:.7rem"><?= e(fmt_date($lv['travel_date'])) ?> <?= e(fmt_time($lv['departure_time'])) ?></small>
+                    </div>
+                <?php else: ?>
+                    <small class="muted" style="font-size:.74rem">Active fleet</small>
+                <?php endif; ?>
+                <a class="btn btn-sm btn-primary" href="<?= e($bookHref) ?>" style="text-decoration:none;padding:4px 11px;font-size:.76rem">
+                    <?= !empty($lv['next_schedule_id']) ? 'Book →' : 'View →' ?>
+                </a>
+            </div>
+        </article>
+        <?php endforeach; ?>
+    </div>
+    <?php if (count($liveVehicles) > 3): ?>
+    <div style="text-align:center;margin-top:14px">
+        <button type="button" id="toggleDashVehiclesBtn" class="btn btn-sm btn-outline-pill" style="padding:7px 20px;font-weight:700">
+            View More Vehicles (<?= count($liveVehicles) - 3 ?>) <i class="fa-solid fa-chevron-down" style="margin-left:4px;font-size:.74rem"></i>
+        </button>
+    </div>
+    <script>
+    (function () {
+        var btn = document.getElementById('toggleDashVehiclesBtn');
+        if (!btn) return;
+        var expanded = false;
+        var extraCount = <?= count($liveVehicles) - 3 ?>;
+        btn.addEventListener('click', function () {
+            expanded = !expanded;
+            document.querySelectorAll('#dashVehiclesGrid .dash-veh-extra').forEach(function (card) {
+                card.style.display = expanded ? 'flex' : 'none';
+            });
+            btn.innerHTML = expanded
+                ? 'Show Less <i class="fa-solid fa-chevron-up" style="margin-left:4px;font-size:.74rem"></i>'
+                : 'View More Vehicles (' + extraCount + ') <i class="fa-solid fa-chevron-down" style="margin-left:4px;font-size:.74rem"></i>';
+        });
+    })();
+    </script>
+    <?php endif; ?>
+</section>
+<?php endif; ?>
 
 <?php if ($recentBills): ?>
 <section class="card" style="margin-top:18px">

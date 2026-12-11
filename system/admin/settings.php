@@ -68,6 +68,8 @@ if (is_post()) {
         'khalti_public_key'     => mb_substr(input('khalti_public_key'), 0, 160),
         'khalti_secret_key'     => mb_substr(input('khalti_secret_key'), 0, 160),
         'geoapify_api_key'      => mb_substr(trim(input('geoapify_api_key')), 0, 160),
+        'google_client_id'      => mb_substr(trim(input('google_client_id')), 0, 200),
+        'google_client_secret'  => mb_substr(trim(input('google_client_secret')), 0, 200),
         'geoapify_map_style'    => in_array(input('geoapify_map_style'), ['osm-bright', 'klokantech-basic', 'osm-carto', 'positron'], true) ? input('geoapify_map_style') : 'osm-bright',
         'smtp_host'             => mb_substr(input('smtp_host', 'smtp.gmail.com'), 0, 120),
         'smtp_port'             => (string) max(1, min(65535, input_int('smtp_port', 587))),
@@ -288,6 +290,21 @@ require __DIR__ . '/../includes/header.php';
                 <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px">
                     <button class="btn btn-sm" type="button" id="btnTestGeoapify"><i class="fa-solid fa-route"></i> Test Geoapify Key</button>
                     <span id="geoapifyTestStatus" style="font-size:.84rem;font-weight:600"></span>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <legend><i class="fa-brands fa-google"></i> Google Sign-In / Sign-Up</legend>
+                <p class="hint" style="margin-top:0">Create an OAuth client in Google Cloud Console (APIs &amp; Services → Credentials) and add this Authorized redirect URI: <code><?= e(absolute_url('google_auth.php')) ?></code></p>
+                <div class="grid grid-2" style="gap:14px">
+                    <div class="field" style="margin-bottom:0">
+                        <label for="google_client_id">Google Client ID</label>
+                        <input type="text" id="google_client_id" name="google_client_id" autocomplete="off" maxlength="200" value="<?= e($s['google_client_id'] ?? '') ?>" placeholder="xxxx.apps.googleusercontent.com" style="background:#fff">
+                    </div>
+                    <div class="field" style="margin-bottom:0">
+                        <label for="google_client_secret">Google Client Secret</label>
+                        <input type="password" id="google_client_secret" name="google_client_secret" autocomplete="new-password" maxlength="200" value="<?= e($s['google_client_secret'] ?? '') ?>" placeholder="GOCSPX-..." style="background:#fff">
+                    </div>
                 </div>
             </fieldset>
 

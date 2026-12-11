@@ -54,7 +54,36 @@ function app_base_path(): string
 function url(string $path = ''): string
 {
     $base = rtrim(app_base_path(), '/');
-    return $base . '/' . ltrim($path, '/');
+    $clean = ltrim($path, '/');
+
+    if ($clean !== '') {
+        $hashPos = strpos($clean, '#');
+        $hash = $hashPos !== false ? substr($clean, $hashPos) : '';
+        $beforeHash = $hashPos !== false ? substr($clean, 0, $hashPos) : $clean;
+
+        $qPos = strpos($beforeHash, '?');
+        $query = $qPos !== false ? substr($beforeHash, $qPos) : '';
+        $filePart = $qPos !== false ? substr($beforeHash, 0, $qPos) : $beforeHash;
+
+        // Keep external OAuth / payment callbacks & installer with .php
+        $keepPhp = (bool) preg_match(
+            '#(?:^|/)(google_auth|install|khalti_callback|khalti_rental_callback|vehicle_slot_callback|rental_slot_callback|route_slot_callback)\.php$#i',
+            $filePart
+        );
+
+        if (!$keepPhp && str_ends_with(strtolower($filePart), '.php')) {
+            if (strtolower($filePart) === 'index.php') {
+                $filePart = '';
+            } elseif (preg_match('#^(.+/)index\.php$#i', $filePart, $m)) {
+                $filePart = $m[1];
+            } else {
+                $filePart = substr($filePart, 0, -4);
+            }
+        }
+        $clean = $filePart . $query . $hash;
+    }
+
+    return $base . '/' . $clean;
 }
 
 function absolute_url(string $path = ''): string

@@ -263,7 +263,7 @@ require __DIR__ . '/includes/header.php';
                     <div><span class="ref"><?= e($c['reference_number']) ?></span> · <strong><?= e($c['category']) ?></strong></div>
                     <div class="row" style="gap:8px;align-items:center">
                         <?= status_badge($c['status']) ?>
-                        <form method="post" style="margin:0" onsubmit="return confirm('Delete complaint <?= e($c['reference_number']) ?>?');">
+                        <form method="post" style="margin:0" data-confirm="Delete complaint <?= e($c['reference_number']) ?>?">
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="delete">
                             <input type="hidden" name="complaint_id" value="<?= (int) $c['id'] ?>">

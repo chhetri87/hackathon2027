@@ -807,10 +807,18 @@ require __DIR__ . '/../includes/header.php';
                     e.preventDefault();
                     return;
                 }
-                if (!window.confirm('Permanently delete ' + selected.length + ' selected booking(s)? This cannot be undone.')) {
+                if (bulkForm.dataset.ggConfirmed !== '1') {
                     e.preventDefault();
+                    var msg = 'Permanently delete ' + selected.length + ' selected booking(s)? This cannot be undone.';
+                    if (typeof window.ggConfirm === 'function') {
+                        window.ggConfirm(msg, function () {
+                            bulkForm.dataset.ggConfirmed = '1';
+                            bulkForm.requestSubmit ? bulkForm.requestSubmit() : bulkForm.submit();
+                        });
+                    }
                     return;
                 }
+                bulkForm.dataset.ggConfirmed = '';
                 bulkInputs.innerHTML = '';
                 selected.forEach(function (c) {
                     var hidden = document.createElement('input');

@@ -63,6 +63,10 @@ if ($operatorShell) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e(isset($pageTitle) ? $pageTitle . ' · ' . $siteName : $siteName) ?></title>
 <meta name="description" content="<?= e($siteName) ?> – find vehicles, request seats and get digital tickets for rural routes in Nepal.">
+<?php $favVer = @filemtime(__DIR__ . '/../assets/img/favicon.png') ?: 1; ?>
+<link rel="icon" type="image/png" sizes="256x256" href="<?= e(url('assets/img/favicon.png')) ?>?v=<?= $favVer ?>">
+<link rel="shortcut icon" type="image/png" href="<?= e(url('assets/img/favicon.png')) ?>?v=<?= $favVer ?>">
+<link rel="apple-touch-icon" href="<?= e(url('assets/img/favicon.png')) ?>?v=<?= $favVer ?>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,600;1,8..60,600&display=swap" rel="stylesheet">
@@ -221,7 +225,7 @@ if ($operatorShell) {
                     <button type="submit" class="link-btn" title="Logged in as <?= e($user['email']) ?>">Log out (<?= e(explode(' ', $user['full_name'])[0]) ?>)</button>
                 </form>
             <?php endif; ?>
-            <?php if ($fullWidthPage): ?>
+            <?php if ($fullWidthPage && str_ends_with($self, '/index.php')): ?>
             <button type="button" id="ggThemeToggle" class="gg-theme-toggle" aria-label="Toggle dark night mode" title="Toggle Day / Night Mode">
                 <i class="fa-solid fa-moon" id="ggThemeIcon"></i>
             </button>
@@ -229,7 +233,7 @@ if ($operatorShell) {
         </nav>
     </div>
 </header>
-<?php if ($fullWidthPage): ?>
+<?php if ($fullWidthPage && str_ends_with($self, '/index.php')): ?>
 <script>
 (function(){
     var root = document.documentElement;

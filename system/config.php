@@ -20,8 +20,8 @@ define('SEAT_HOLD_MINUTES', 30);
 // Maximum number of seats a passenger can request in one booking.
 define('MAX_SEATS_PER_BOOKING', 6);
 
-// Show the "demo data" banner across the site (PRD section 16).
-define('DEMO_MODE', true);
+// Production/live mode — no demo banners or sample watermarks.
+define('DEMO_MODE', false);
 
 // Base URL path of the app (no trailing slash). Leave null to auto-detect.
 // Example: '/hackathon2027/system'

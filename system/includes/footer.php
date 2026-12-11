@@ -52,7 +52,8 @@ if (!empty($authLayout)): ?>
                 <h4><i class="fa-solid fa-bolt"></i> Quick Links</h4>
                 <ul class="footer-list">
                     <li><a href="<?= e(url('index.php')) ?>"><span><i class="fa-solid fa-house"></i> Home</span><i class="fa-solid fa-chevron-right chev"></i></a></li>
-                    <li><a href="<?= e(url('search.php')) ?>"><span><i class="fa-solid fa-bus"></i> Search Vehicles</span><i class="fa-solid fa-chevron-right chev"></i></a></li>
+                    <li><a href="<?= e(url('rentals.php')) ?>"><span><i class="fa-solid fa-key"></i> Rental Service</span><i class="fa-solid fa-chevron-right chev"></i></a></li>
+                    <li><a href="<?= e(url('offers.php')) ?>"><span><i class="fa-solid fa-tags"></i> Offers &amp; Discounts</span><i class="fa-solid fa-chevron-right chev"></i></a></li>
                     <li><a href="<?= e(url('index.php#about')) ?>"><span><i class="fa-solid fa-circle-info"></i> About Us</span><i class="fa-solid fa-chevron-right chev"></i></a></li>
                     <li><a href="<?= e(url('terms.php')) ?>"><span><i class="fa-regular fa-file-lines"></i> Terms &amp; Conditions</span><i class="fa-solid fa-chevron-right chev"></i></a></li>
                 </ul>
